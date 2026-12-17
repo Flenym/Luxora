@@ -47,11 +47,11 @@ describe("search pagination convergence", () => {
     });
   }
 
-  async function register(username: string): Promise<Identity> {
+  async function register(username: string, displayName = username): Promise<Identity> {
     const response = await app!.inject({
       method: "POST",
       url: "/v1/auth/register",
-      payload: { username, displayName: username, password: "correct horse battery staple" }
+      payload: { username, displayName, password: "correct horse battery staple" }
     });
     expect(response.statusCode, response.body).toBe(201);
     return {
@@ -153,6 +153,31 @@ describe("search pagination convergence", () => {
     expect(collected.pages).toEqual([2, 1]);
     expect([...collected.ids].sort()).toEqual(peers.map((peer) => peer.id).sort());
   }, 60_000);
+
+  it("rechecks blocks on continuation of Cyrillic display-name search", async () => {
+    await boot();
+    const viewer = await register("names_viewer");
+    const first = await register("names_a", "Алёна");
+    const second = await register("names_b", "Алёна");
+    await register("names_c", "Алёна");
+    await establishAcceptedRelationship(app!, viewer, first);
+    await establishAcceptedRelationship(app!, viewer, second);
+
+    const url = `/v1/users/search?q=${encodeURIComponent("АЛЁНА")}&limit=1`;
+    const page = await app!.inject({ method: "GET", url, headers: auth(viewer) });
+    expect(page.statusCode).toBe(200);
+    expect(page.json()).toMatchObject({ items: [{ id: first.id }], nextCursor: expect.any(String) });
+    const continuation = `${url}&cursor=${encodeURIComponent(page.json().nextCursor)}`;
+    const next = () => app!.inject({ method: "GET", url: continuation, headers: auth(viewer) });
+    expect((await next()).json()).toMatchObject({ items: [{ id: second.id }], nextCursor: null });
+    const block = await app!.inject({
+      method: "PUT", url: `/v1/blocks/${viewer.id}`, headers: auth(second)
+    });
+    expect(block.statusCode).toBe(200);
+    const retried = await next();
+    expect(retried.statusCode).toBe(200);
+    expect(retried.json()).toEqual({ items: [], nextCursor: null });
+  });
 
   it("pages file search over owned uploads", async () => {
     await boot();

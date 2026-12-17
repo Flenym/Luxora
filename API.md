@@ -453,7 +453,7 @@ revision `2`.
 ### Discovery and privacy
 
 - `GET /v1/users/lookup?username=<exact>` performs authenticated, case-insensitive exact lookup and returns `{profile: PublicProfile|null}`. Hidden, blocked and absent accounts use the same null shape. `PublicProfile` has no presence, last-seen, session or contact-graph data.
-- `GET /v1/users/search?q=<query>&limit=<n>&cursor=<opaque>` searches only accepted relationships and returns a no-presence projection; it is not a global directory.
+- `GET /v1/users/search?q=<query>&limit=<n>&cursor=<opaque>` searches usernames and display names within accepted relationships. It checks blocks in both directions on every page, including cursor retries. Display names use NFC normalization and Unicode lowercasing for literal substring matching. Results omit presence and sort by normalized username, then user ID.
 - `GET /v1/search/chats?q=<query>&limit=<n>&cursor=<opaque>` checks current group/channel membership on each page. It matches literal title substrings after NFC normalization and Unicode lowercasing, including Cyrillic. Percent signs, underscores and backslashes are literal. This operation does not perform full Unicode case folding. Plaintext titles use no blind index. Results sort by `updated_at DESC, id DESC` with an opaque cursor (malformed cursor returns `400`). Find Direct chats through people search.
 - `GET /v1/privacy` returns `{settings}`. `PATCH /v1/privacy` accepts one or both of `usernameDiscoverable` and `messageRequests: "everyone"|"nobody"`.
 

@@ -3006,7 +3006,7 @@ function latestTimestamp(first: string, ...rest: Array<string | null | undefined
   first);
 }
 
-function normalizeChatTitle(value: string): string {
+function normalizeSearchText(value: string): string {
   return value.normalize("NFC").toLowerCase();
 }
 
@@ -3058,7 +3058,7 @@ export class SqliteStore implements Store {
       enableWalWithBoundedBusyRetry(this.#db, databasePath);
       this.#db.pragma("busy_timeout = 5000");
       this.#db.pragma("synchronous = NORMAL");
-      this.#db.function("normalize_chat_title", { deterministic: true, directOnly: true }, normalizeChatTitle);
+      this.#db.function("normalize_search_text", { deterministic: true, directOnly: true }, normalizeSearchText);
       this.#migrate();
       this.#backfillPasskeyAuthenticatorMetadata();
     } catch (error) {
@@ -7708,29 +7708,28 @@ export class SqliteStore implements Store {
     cursor?: string
   ): { items: User[]; nextCursor: string | null } {
     const decoded = decodeCursor(cursor);
-    const normalized = query.toLowerCase().replace(/[\\%_]/g, "\\$&");
     const rows = this.#db.prepare(`
       SELECT u.* FROM users u
       WHERE u.id <> @viewerUserId
         AND u.deleted_at IS NULL
-        AND (u.username_normalized LIKE @pattern ESCAPE '\\' OR lower(u.display_name) LIKE @pattern ESCAPE '\\')
-        AND EXISTS (
-          SELECT 1 FROM account_relationships relationships
-          WHERE (relationships.left_user_id = @viewerUserId AND relationships.right_user_id = u.id)
-             OR (relationships.right_user_id = @viewerUserId AND relationships.left_user_id = u.id)
+        AND u.id IN (
+          SELECT right_user_id FROM account_relationships WHERE left_user_id = @viewerUserId
+          UNION ALL
+          SELECT left_user_id FROM account_relationships WHERE right_user_id = @viewerUserId
         )
         AND NOT EXISTS (
           SELECT 1 FROM account_blocks blocks
           WHERE (blocks.blocker_user_id = @viewerUserId AND blocks.blocked_user_id = u.id)
              OR (blocks.blocker_user_id = u.id AND blocks.blocked_user_id = @viewerUserId)
         )
+        AND (instr(u.username_normalized, @query) > 0 OR instr(normalize_search_text(u.display_name), @query) > 0)
         AND (@cursorValue IS NULL OR u.username_normalized > @cursorValue
           OR (u.username_normalized = @cursorValue AND u.id > @cursorId))
       ORDER BY u.username_normalized ASC, u.id ASC
       LIMIT @take
     `).all({
       viewerUserId,
-      pattern: `%${normalized}%`,
+      query: normalizeSearchText(query),
       cursorValue: decoded?.value ?? null,
       cursorId: decoded?.id ?? null,
       take: limit + 1
@@ -10580,13 +10579,13 @@ export class SqliteStore implements Store {
       JOIN chat_members cm ON cm.chat_id = c.id AND cm.user_id = @userId
       WHERE c.kind IN ('group', 'channel')
         AND c.title IS NOT NULL
-        AND instr(normalize_chat_title(c.title), @query) > 0
+        AND instr(normalize_search_text(c.title), @query) > 0
         AND (@cursorValue IS NULL OR c.updated_at < @cursorValue
           OR (c.updated_at = @cursorValue AND c.id < @cursorId))
       ORDER BY c.updated_at DESC, c.id DESC LIMIT @take
     `).all({
       userId,
-      query: normalizeChatTitle(titleQuery),
+      query: normalizeSearchText(titleQuery),
       cursorValue: decoded?.value ?? null,
       cursorId: decoded?.id ?? null,
       take: limit + 1
