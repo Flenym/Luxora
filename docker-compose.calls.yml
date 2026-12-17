@@ -114,7 +114,7 @@ services:
       - --denied-peer-ip=172.16.0.0-172.31.255.255
       - --denied-peer-ip=192.168.0.0-192.168.255.255
       - --no-tls
-      - --no-dtls
+      - --dtls=false
       - --log-file=stdout
       - --simple-log
       - --pidfile=/tmp/turnserver.pid

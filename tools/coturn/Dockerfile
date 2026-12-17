@@ -12,13 +12,12 @@
 FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
 
 # bash: the upstream coturn entrypoint/healthcheck helpers use bash; the base
-# runtime arguments are supplied by docker-compose.calls.yml. The Alpine
-# community package is 4.10.0 without the newer Prometheus metrics endpoint,
-# so the harness exposes only the TURN listener; LiveKit's metrics remain the
-# media-plane metric source.
+# runtime arguments are supplied by docker-compose.calls.yml. Check the
+# opt-in DTLS switch used by Compose before starting any containers.
 RUN apk add --no-cache --no-progress coturn bash \
-    && addgroup -S turn 2>/dev/null || true \
-    && adduser -S -G turn turn 2>/dev/null || true
+    && turnserver -h 2>&1 | grep -Eq '^[[:space:]]*--dtls[[:space:]]' \
+    && (grep -q '^turn:' /etc/group || addgroup -S turn) \
+    && (id turn >/dev/null 2>&1 || adduser -S -G turn turn)
 
 EXPOSE 3478 3478/udp
 
