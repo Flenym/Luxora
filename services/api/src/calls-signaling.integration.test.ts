@@ -435,6 +435,45 @@ describe("calls signaling first slice", () => {
     expect(afterDecline.participants.find((p) => p.memberId === member.id)?.status).toBe("declined");
   });
 
+  it("keeps a group video call open on guest leave and reserves ending it for the host", async () => {
+    await boot();
+    const host = await register("video_host");
+    const guest = await register("video_guest");
+    const other = await register("video_other");
+    await establishAcceptedRelationship(app!, host, guest);
+    await establishAcceptedRelationship(app!, host, other);
+    const group = await app!.inject({
+      method: "POST", url: "/v1/chats", headers: auth(host),
+      payload: { kind: "group", title: "Video", memberIds: [guest.id, other.id] }
+    });
+    expect(group.statusCode).toBe(201);
+    const created = await app!.inject({
+      method: "POST", url: "/v1/calls", headers: auth(host),
+      payload: { chatId: group.json().chat.id, mediaMode: "video", clientNonce: randomUUID() }
+    });
+    expect(created.statusCode).toBe(201);
+    let call: CallPayload = created.json().call;
+    const transition = async (actor: Identity, action: string, scope?: "self" | "everyone", status = 200) => {
+      const response = await app!.inject({
+        method: "POST", url: `/v1/calls/${call.callId}/${action}`, headers: auth(actor),
+        payload: { expectedRevision: call.revision, ...(scope ? { scope } : {}) }
+      });
+      expect(response.statusCode, response.body).toBe(status);
+      if (status === 200) call = response.json().call;
+    };
+    await transition(host, "ring");
+    await transition(guest, "accept");
+    await transition(other, "accept");
+    await transition(guest, "hangup", "everyone", 403);
+    await transition(host, "hangup", "self", 409);
+    await transition(guest, "hangup", "self");
+    expect(call.participants.find(p => p.memberId === guest.id)?.status).toBe("left");
+    expect(call.state).toBe("connecting");
+    await transition(host, "hangup", "everyone");
+    expect(call.state).toBe("ended");
+    expect(call.endReason).toBe("completed");
+  });
+
   it("invites chat members mid-call with host-only, reachability and fixed-1:1 guards", async () => {
     await boot();
     const host = await register("alice_invite");
