@@ -1,10 +1,10 @@
 # Luxora — development handoff
 
-Owner: Flenym · Public release: Beta-0.1 · Handoff: 2026-12-16
+Owner: Flenym · Public release: Beta-0.1 · Handoff: 2026-12-17
 
 ## Verified repository baseline
 - Reviewed main and merge commit be9eb300f9713560bcdc2b78649638501c36cffc (PR #110, engineering completeness). GitHub Actions reported success for Node, Web and Desktop; Apple Swift; Apple IPA; Security and container on that merge commit. See https://github.com/Flenym/Luxora/commit/be9eb300f9713560bcdc2b78649638501c36cffc and repository Actions.
-- PROJECT_STATE.md and TODO.md still describe PR #110 as awaiting merge at their historical checkpoint. Do not redo it; reconcile their stale statements against current main and actual CI evidence.
+- P0-01 complete on branch `codex/server-baseline-replay` from `599c20d`. PROJECT_STATE.md and TODO.md now distinguish the merged PR from historical evidence.
 - Historical recorded evidence (not rerun for this handoff): API 759 tests across 104 files, web 49 unit tests and 17/17 browser checks, 8/8 selected iOS simulator UI tests, local calls media 18/18 browser and 14/14 API probe. See PROJECT_STATE.md for scope and limitations.
 - Server: Node 22/Fastify, SQLite WAL, Zod protocol, durable realtime V2, auth and device sessions, messaging/community/media foundations. Calls are locally verified with configured LiveKit/TURN, not production-ready or E2EE.
 - iPhone: SwiftUI/LuxoraKit, Keychain and API-connected flows; in-memory store and incomplete offline, media, reconciliation and push behavior. Web /app is a developer preview; Electron runs it in a hardened shell; Android and other clients remain frozen for feature expansion.
@@ -32,6 +32,11 @@ Use ROADMAP.md and TODO.md as canonical requirements. These are suggested bounde
 - Do not claim completion based on green historical tests, disabled controls or simulated providers. Never commit secrets; do not deploy production without explicit authorization.
 
 ## Session log
+### 2026-12-17 — P0-01 · Windows, clean local clone of 599c20d
+- [Security and container](https://github.com/Flenym/Luxora/actions/runs/49848561674/job/153601197506) failed at calls smoke on main. CodeQL passed. Only this workflow ran on the docs push. coturn 4.19.2-r0 dropped `--no-dtls`. Commit 68c7485 uses `--dtls=false` and checks CLI support during image build. Remote CI on this branch remains unrun.
+- Node 22.23.2, npm 11.13.0. For each of packages/{protocol,passkey-domain,call-control}, services/api, apps/{web,desktop} and tools/web-e2e ran `npm --prefix <dir> ci --prefer-offline --no-audit --no-fund --fetch-retries=1`. All installed. `npm --prefix <dir> run build` and `run typecheck` passed (desktop uses `run compile`, E2E is test-only). `npm --prefix <dir> run test` passed for protocol 104, passkeys 70, calls 23, API 759 across 104 files, web 49 and Chrome 17/17. Desktop Windows smoke with LUXORA_DESKTOP_SMOKE=1 and `node_modules/.bin/electron.cmd .` passed in apps/desktop in the original checkout (Node 24.16.0).
+- Git Bash ran the Makefile check-truth recipe directly (no make). Exact release checks initially failed on CRLF, passed after 1e4cd1b. Both Compose config recipes and `bash infra/validate-compose.sh` passed. Docker Desktop built the relay, then Compose hit a temporary Windows metadata file lock. Retrying `bash infra/calls/smoke.sh` passed health, metrics and TURN credential accept/reject. No media quality claim. Xcode/iOS unavailable on Windows.
+
 ### 2026-12-16 — agent handoff
 - Added repository-level AGENTS.md with bounded autonomous work, architecture and test rules.
 - Added this concise queue rather than replacing existing ROADMAP.md and ARCHITECTURE.md.

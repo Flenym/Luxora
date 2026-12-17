@@ -1,6 +1,6 @@
 # Luxora — PROJECT STATE (autonomous development mode)
 
-**Обновлено:** 2026-10-31 · PR #110 (ветка `feature/completeness-pass`, head `ef57595`, 11 коммитов ahead of `main`) — все проверки на этом head зелёные; PR #109 (iPhone safety/account data) уже смержен в `main` коммитом `0fda88a`  
+**Обновлено:** 2026-12-17 · PR #110 вошёл в main (be9eb30). Текущий базовый коммит 599c20d. Результаты CI и локальных проверок разделены в [PROGRESS.md](PROGRESS.md).
 **Владелец:** Flenym · **Релиз:** Beta-0.1 · **Режим:** AUTONOMOUS DEVELOPMENT MODE (не останавливаться, не спрашивать)
 
 ## Текущая архитектура
@@ -66,9 +66,9 @@ Production SMS-провайдер, real APNs-доставка, E2EE (серве�
 - Публичный сайт: `/download` — «Coming Soon», `/status` — статичный снапшот; canonical origin объявлен в metadata, но деплой/хостинг не поставляется.
 - Fallback-страница звонков `apps/call-web/index.html` — диагностическая, использует CDN `livekit-client` и `sessionStorage`; не продукт.
 
-## Следующие шаги (после мержа PR #110)
+## Следующие шаги
 
-1. **Смержить PR #110** — docs закоммичены; все проверки на `ef57595` зелёные (verify, web-e2e 17/17, desktop, security + required CodeQL, swift-package, ios-compile, ui-tests 8/8/14m32s).
+1. **Сервер** — продолжить проверку изоляции поиска и восстановления V2 по очереди PROGRESS.md. Подтвердить исправление запуска TURN в GitHub Actions.
 2. **Optional:** вынести calls media E2E в CI (с поднимаемым media stack) — сейчас 18/18 локальный harness в ignored `data/qa`; packaged desktop release/signing/updater; hosted web с CSP/headers.
 3. **iPhone remaining:** durable outbox/cache, pagination, file download/share, video playback, real APNs/CallKit, E2EE, real-device/release gates; `ui-tests` зелёный (8/8/14m32s), но это bounded subset — расширять покрытие.
 4. **Server:** push-доставка, contact discovery без upload, media transcode/quarantine, production DB/DR, production calls capacity/review; E2EE — отдельная аудируемая программа.

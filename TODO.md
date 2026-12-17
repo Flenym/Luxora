@@ -2,9 +2,9 @@
 
 **Релиз:** Beta-0.1  
 **Владелец и разработчик:** Flenym  
-**Обновлено:** 31 октября 2026
+**Обновлено:** 17 декабря 2026 · PR #110 смержен (be9eb30). Актуальная очередь и проверки в [PROGRESS.md](PROGRESS.md).
 
-> **Текущий checkpoint 2026-10-31 (PR #110, ветка `feature/completeness-pass`, head `ef57595`, 11 коммитов ahead of `main` — все проверки зелёные; PR #109 уже смержен в `main` — `0fda88a`):**
+> **Исторический checkpoint 2026-10-31 (PR #110, ветка `feature/completeness-pass`, head `ef57595`, 11 коммитов ahead of `main` — все проверки зелёные; PR #109 уже смержен в `main` — `0fda88a`):**
 > **Calls media — реальное и проверенное локально end-to-end:** media join теперь только когда звонок
 > joinable (после accept, а не во время ringing); локальный Docker media plane (LiveKit + TURN + Caddy)
 > доставляет подписанные webhooks на `/v1/internal/calls/livekit-webhook`, поэтому call идёт
@@ -40,10 +40,10 @@
 > dependency-review, codeql, images, calls-smoke incl. TURN auth accept/reject), required «CodeQL» PASS;
 > swift-package PASS; ios-compile PASS; **ui-tests PASS — 8/8 selected simulator UI tests, 14m32s,
 > unsigned, artifacts; bounded offline subset, не полное UI-покрытие.**
-> **Остаётся только merge PR #110.**
+> **PR #110 смержен в main (be9eb30).**
 >
-> **Текущая рабочая очередь (31 октября 2026):**
-> 1. **Смержить PR #110** — все проверки на `ef57595` зелёные (включая ui-tests 8/8/14m32s).
+> **Историческая очередь (31 октября 2026):**
+> 1. [x] Смержить PR #110.
 > 2. **Follow-ups:** optional calls media E2E в CI (с поднимаемым media stack; сейчас 18/18 локальный
 >    ignored harness), packaged desktop release/signing/updater, hosted web с CSP/headers, API.md/protocol
 >    pagination docs (API.md обновлён в этом docs-проходе).
