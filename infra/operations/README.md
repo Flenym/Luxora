@@ -85,6 +85,8 @@ account. See MinIO's official
 - Stop the API and independently verify it is stopped before backup. The script
   requires `--confirm-api-stopped` and rejects an open database when `lsof` is
   available, but it cannot create a cross-process maintenance mode by itself.
+  Use the full `lsof` package on Alpine. BusyBox does not implement the required
+  PID-only filtering. A reported PID blocks backup even if WAL/SHM are absent.
 - SQLite is captured with its backup API into a standalone database, including
   committed WAL state. Do not copy only the live `.db` file.
 - Durable blobs and upload staging for resumable in-flight uploads are copied in

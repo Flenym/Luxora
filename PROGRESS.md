@@ -32,6 +32,9 @@ Use ROADMAP.md and TODO.md as canonical requirements. These are suggested bounde
 - Do not claim completion based on green historical tests, disabled controls or simulated providers. Never commit secrets; do not deploy production without explicit authorization.
 
 ## Session log
+### 2026-12-17 — P0-06 · local preview only
+- Ran `bash infra/operations/test-backup-restore.sh` from a Git archive in disposable Alpine 3.24.3 with bash, sqlite, coreutils, findutils and full lsof 4.99.6. BusyBox lsof was incompatible. With full lsof the new open-reader test reproduced an unsafe success when WAL/SHM were absent. Fixed the pipeline status handling. Drill passed including reader rejection, integrity of nine files, byte comparison, overwrite, symlink and tamper rejection. Production restore, migration and rollback remain open.
+
 ### 2026-12-17 — P0-01 · Windows, clean local clone of 599c20d
 - [Security and container](https://github.com/Flenym/Luxora/actions/runs/49848561674/job/153601197506) failed at calls smoke on main. CodeQL passed. Only this workflow ran on the docs push. coturn 4.19.2-r0 dropped `--no-dtls`. Commit 68c7485 uses `--dtls=false` and checks CLI support during image build. Remote CI on this branch remains unrun.
 - Node 22.23.2, npm 11.13.0. For each of packages/{protocol,passkey-domain,call-control}, services/api, apps/{web,desktop} and tools/web-e2e ran `npm --prefix <dir> ci --prefer-offline --no-audit --no-fund --fetch-retries=1`. All installed. `npm --prefix <dir> run build` and `run typecheck` passed (desktop uses `run compile`, E2E is test-only). `npm --prefix <dir> run test` passed for protocol 104, passkeys 70, calls 23, API 759 across 104 files, web 49 and Chrome 17/17. Desktop Windows smoke with LUXORA_DESKTOP_SMOKE=1 and `node_modules/.bin/electron.cmd .` passed in apps/desktop in the original checkout (Node 24.16.0).

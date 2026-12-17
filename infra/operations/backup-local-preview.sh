@@ -66,9 +66,16 @@ luxora_ops_assert_safe_tree "$blobs" 'blobs tree'
 luxora_ops_assert_safe_tree "$uploads" 'uploads tree'
 
 if command -v lsof >/dev/null 2>&1; then
-  if lsof -t -- "$database" "${database}-wal" "${database}-shm" 2>/dev/null | grep -q .; then
+  # Missing WAL/SHM paths can make lsof exit 1 even when it prints a database PID.
+  # Inspect all output before interpreting status, independently of pipefail.
+  lsof_status=0
+  holders="$(lsof -t -- "$database" "${database}-wal" "${database}-shm" 2>/dev/null)" || lsof_status=$?
+  if [[ -n "$holders" ]]; then
+    [[ "$holders" =~ ^[0-9[:space:]]+$ ]] ||
+      luxora_ops_die 'lsof must support PID-only output (-t); install the full lsof package'
     luxora_ops_die 'the database or its WAL files are still open; stop the API before snapshotting'
   fi
+  [[ "$lsof_status" == 1 ]] || luxora_ops_die 'could not check for open database files with lsof'
 fi
 
 mkdir "$destination"

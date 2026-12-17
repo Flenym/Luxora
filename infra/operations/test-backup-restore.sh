@@ -68,6 +68,21 @@ CREATE TABLE drill_marker (
 INSERT INTO drill_marker VALUES ('synthetic-restore-ok');
 SQL
 
+if command -v lsof >/dev/null 2>&1; then
+  # A reader can hold the database even when SQLite has removed both sidecars.
+  exec 9<"$database"
+  if "$script_directory/backup-local-preview.sh" \
+    --database "$database" --blobs "$blobs" --uploads "$uploads" \
+    --destination "$test_directory/open-backup" --confirm-api-stopped \
+    >"$test_directory/open.log" 2>&1; then
+    luxora_ops_die 'backup accepted an open database'
+  fi
+  exec 9<&-
+  grep -q 'database or its WAL files are still open' "$test_directory/open.log" ||
+    luxora_ops_die 'backup failed for an unexpected reason with an open database'
+  [[ ! -e "$test_directory/open-backup" ]] || luxora_ops_die 'open database left a backup directory'
+fi
+
 "$script_directory/backup-local-preview.sh" \
   --database "$database" \
   --blobs "$blobs" \
