@@ -106,7 +106,7 @@ export function ConversationPane({ onNotify, onBack }: ConversationPaneProps) {
   }
 
   const title = chat.title || (otherMember?.displayName ?? s.conversation.kind.direct);
-  const presence = otherMember ? api.presence[otherMember.id] ?? otherMember.presence ?? "offline" : null;
+  const presence = otherMember ? api.presence[otherMember.id] ?? otherMember.presence ?? null : null;
   const muted = chat.mutedUntil !== null && new Date(chat.mutedUntil).getTime() > Date.now();
   const callsEnabled = Boolean(api.capabilities?.features.calls);
   const callsAvailableInChat = chat.kind !== "channel";
@@ -114,9 +114,7 @@ export function ConversationPane({ onNotify, onBack }: ConversationPaneProps) {
 
   const subtitle =
     chat.kind === "direct"
-      ? presence === "online"
-        ? s.conversation.presence.online
-        : s.conversation.presence.offline
+      ? presence === null ? s.conversation.kind.direct : s.conversation.presence[presence]
       : s.conversation.subtitleGroup(s.conversation.members(chat.memberCount), roleLabel);
 
   return (

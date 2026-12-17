@@ -183,6 +183,11 @@ try {
   assert.equal((await fetch(pinUrl, { method: "PUT", headers })).status, 200);
   await Promise.all(pages.map(page => page.waitForSelector(row + " .msg-row__pinned")));
   await receiver.screenshot({ path: join(output, "reaction-pin.png") });
+  assert.ok(await receiver.$eval(row + " .bubble__time", time => {
+    const range = document.createRange();
+    range.selectNodeContents(time);
+    return range.getClientRects().length === 1;
+  }), "timestamp must fit on one line");
   assert.equal((await fetch(pinUrl, { method: "DELETE", headers })).status, 204);
   await Promise.all(pages.map(page => page.waitForSelector(row + " .msg-row__pinned", { hidden: true })));
   console.log("PASS message, per-viewer reaction, pin and unpin");

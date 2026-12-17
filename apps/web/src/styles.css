@@ -643,7 +643,7 @@ p {
   gap: 10px;
 }
 
-.bubble {
+.chat-body > .bubble {
   max-width: 78%;
   padding: 10px 14px;
   border-radius: 18px;
@@ -651,13 +651,13 @@ p {
   line-height: 1.4;
 }
 
-.bubble.in {
+.chat-body > .bubble.in {
   align-self: flex-start;
   background: var(--surface-2);
   border-bottom-left-radius: 6px;
 }
 
-.bubble.out {
+.chat-body > .bubble.out {
   align-self: flex-end;
   background: linear-gradient(135deg, var(--accent), var(--accent-deep));
   color: #fff;
