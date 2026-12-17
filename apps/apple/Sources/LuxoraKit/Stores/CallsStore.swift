@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import LiveKit
 
 /// Call control for one signed-in session. Owns the calls the user is
 /// currently in or being rung for, and drives them through the REST API.
@@ -37,6 +38,54 @@ final class CallsStore {
     /// Mirrors the published microphone state of the current media session.
     /// False until the session actually connected and enabled the microphone.
     private(set) var isMuted = false
+    private(set) var localVideo: VideoTrack?
+    private(set) var remoteVideos: [VideoTrack] = []
+    private(set) var switchingCamera = false
+    private(set) var prefersSpeaker = false
+    @ObservationIgnored private var mediaGeneration = UUID()
+    @ObservationIgnored private var startingCall = false
+
+    static func sources(for call: APICall, accountID: UUID) -> [String]? {
+        guard mediaStates.contains(call.state),
+              let member = call.participants.first(where: { $0.memberId == accountID }),
+              ["accepted", "connecting", "active", "reconnecting"].contains(member.status)
+        else { return nil }
+        switch call.mediaMode {
+        case "audio": return ["microphone"]
+        case "video": return ["microphone", "camera"]
+        default: return nil
+        }
+    }
+
+    func toggleCamera() async {
+        guard !switchingCamera, mediaState == .connected, let session = media,
+              let call = presentedCall, call.callId == mediaCallID, call.mediaMode == "video"
+        else { return }
+        switchingCamera = true
+        defer { if media === session { switchingCamera = false } }
+        do {
+            let video = try await session.setCamera(enabled: localVideo == nil)
+            guard media === session else { return }
+            localVideo = video
+            errorMessage = nil
+        } catch {
+            guard media === session else { return }
+            if localVideo != nil {
+                await tearDownMedia()
+                errorMessage = "Не удалось выключить камеру. Соединение закрыто."
+            } else {
+                errorMessage = "Не удалось включить камеру. Проверьте доступ в настройках."
+            }
+        }
+    }
+
+    func toggleSpeaker() {
+        #if os(iOS)
+        guard speakerControlAvailable else { return }
+        AudioManager.shared.isSpeakerOutputPreferred.toggle()
+        prefersSpeaker = AudioManager.shared.isSpeakerOutputPreferred
+        #endif
+    }
 
     /// Aggregate state of the recent-calls tab.
     private(set) var historyState: HistoryState = .idle
@@ -84,10 +133,13 @@ final class CallsStore {
         activeCall == nil && incomingCall == nil
     }
 
-    /// Speaker routing is not implemented: no verified AVAudioSession route
-    /// control exists yet, so the control stays visibly unavailable instead of
-    /// pretending to work.
-    var speakerControlAvailable: Bool { false }
+    var speakerControlAvailable: Bool {
+        #if os(iOS)
+        mediaState == .connected && media != nil
+        #else
+        false
+        #endif
+    }
 
     /// Honest one-line media status. Only `connected` may claim that audio is
     /// up, and only a subscribed remote track may claim the peer is audible.
@@ -119,9 +171,11 @@ final class CallsStore {
         let targetMuted = !isMuted
         do {
             try await session.setMicrophone(enabled: !targetMuted)
+            guard media === session else { return }
             isMuted = !session.isMicrophoneEnabled
             errorMessage = nil
         } catch {
+            guard media === session else { return }
             isMuted = !session.isMicrophoneEnabled
             errorMessage = "Не удалось переключить микрофон."
         }
@@ -131,55 +185,83 @@ final class CallsStore {
     /// to `connecting`/`active`. Only one media session exists at a time, and
     /// it is torn down when the call ends.
     private func syncMedia() async {
-        guard let call = activeCall, Self.mediaStates.contains(call.state) else {
+        guard let call = presentedCall, let sources = Self.sources(for: call, accountID: accountID) else {
             await tearDownMedia()
             return
         }
         guard mediaCallID != call.callId else { return }
-        await tearDownMedia()
+        let previous = clearMedia()
+        let generation = mediaGeneration
         mediaCallID = call.callId
         mediaState = .joining
+        await previous?.stop()
         do {
+            guard mediaGeneration == generation else { return }
             let token = try await tokenProvider()
-            let grant = try await api.joinGrant(callID: call.callId, requestedSources: ["microphone"], token: token)
+            guard mediaGeneration == generation else { return }
+            let grant = try await api.joinGrant(callID: call.callId, requestedSources: sources, token: token)
+            guard mediaGeneration == generation, presentedCall?.callId == call.callId else { return }
             let session = CallMediaSession { [weak self] event in
-                self?.handleMedia(event)
+                guard let self, self.mediaGeneration == generation else { return }
+                self.handleMedia(event)
             }
             media = session
             try await session.start(serverURL: grant.serverUrl, token: grant.token)
+            guard media === session else {
+                await session.stop()
+                return
+            }
             isMuted = !session.isMicrophoneEnabled
         } catch {
+            guard mediaGeneration == generation else { return }
+            let session = clearMedia()
             mediaState = .unavailable
             errorMessage = Self.message(for: error)
-            mediaCallID = nil
-            media = nil
-            isMuted = false
+            await session?.stop()
         }
     }
 
-    private func tearDownMedia() async {
+    private func clearMedia() -> CallMediaSession? {
         let session = media
+        mediaGeneration = UUID()
         media = nil
         mediaCallID = nil
         remoteAudioCount = 0
+        localVideo = nil
+        remoteVideos = []
+        switchingCamera = false
         mediaState = .idle
         isMuted = false
+        return session
+    }
+
+    private func tearDownMedia() async {
+        let session = clearMedia()
         await session?.stop()
+    }
+
+    func stopMedia() {
+        let session = clearMedia()
+        activeCall = nil
+        incomingCall = nil
+        mediaEnabled = false
+        Task { await session?.stop() }
     }
 
     private func handleMedia(_ event: CallMediaSession.Event) {
         switch event {
         case .connected:
             mediaState = .connected
-        case let .remoteAudioSubscribed(count):
-            remoteAudioCount = count
-        case let .disconnected(reason):
-            remoteAudioCount = 0
-            if mediaState != .idle {
-                mediaState = reason == nil ? .idle : .unavailable
-                errorMessage = reason == nil ? nil : LuxoraL10n.text("error.server_request_failed")
-            }
-            isMuted = false
+            #if os(iOS)
+            prefersSpeaker = AudioManager.shared.isSpeakerOutputPreferred
+            #endif
+        case .subscriptionsChanged:
+            remoteAudioCount = media?.remoteAudioCount ?? 0
+            remoteVideos = presentedCall?.mediaMode == "video" ? media?.remoteVideos ?? [] : []
+        case .disconnected:
+            _ = clearMedia()
+            mediaState = .unavailable
+            errorMessage = "Соединение прервано."
         }
     }
 
@@ -188,6 +270,9 @@ final class CallsStore {
     /// Starts a call in a chat. The server rings the other participant; this
     /// call becomes `activeCall` in state `created`/`inviting`/`ringing`.
     func startCall(chatID: UUID, mediaMode: String = "audio") async {
+        guard canStartCall, !startingCall else { return }
+        startingCall = true
+        defer { startingCall = false }
         errorMessage = nil
         do {
             let token = try await tokenProvider()
@@ -202,7 +287,7 @@ final class CallsStore {
                 expectedRevision: created.revision,
                 token: token
             )
-            activeCall = ringing
+            apply(ringing)
         } catch {
             errorMessage = Self.message(for: error)
         }
@@ -386,6 +471,7 @@ final class CallsStore {
     /// Applies a server call state. A call the current user is being rung for
     /// (not the creator, still `invited`/`ringing`) becomes the incoming call.
     func apply(_ call: APICall) {
+        if let current = activeCall, current.callId == call.callId, current.revision > call.revision { return }
         let mine = call.participants.first { $0.memberId == accountID }
         let isLive = Self.liveStates.contains(call.state)
         // Was this call already visible as live in this store? Captured before

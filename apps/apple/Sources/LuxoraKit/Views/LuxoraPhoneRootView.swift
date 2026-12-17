@@ -2836,11 +2836,19 @@ private struct PhoneDirectConversationView: View {
                 .accessibilityLabel(phoneString("conversation.audio_call"))
                 .accessibilityIdentifier("conversation-audio-call")
                 Button {
-                    presentedGate = videoCallGate
+                    if callsUsable, let callsStore {
+                        Task { await callsStore.startCall(chatID: conversation.id, mediaMode: "video") }
+                    } else {
+                        presentedGate = callsGate
+                    }
                 } label: {
-                    LockedToolbarIcon(symbol: "video.fill")
+                    if callsUsable, callsStore != nil {
+                        Image(systemName: "video.fill")
+                    } else {
+                        LockedToolbarIcon(symbol: "video.fill")
+                    }
                 }
-                .tint(.secondary)
+                .tint(callsUsable && callsStore != nil ? .green : .secondary)
                 .accessibilityLabel(phoneString("conversation.video_call"))
                 .accessibilityIdentifier("conversation-video-call")
                 Menu {
@@ -2962,19 +2970,6 @@ private struct PhoneDirectConversationView: View {
     /// sending a request the server cannot serve.
     private var callsUsable: Bool {
         callsGate.state == FeatureGateState.available || callsGate.state == FeatureGateState.limited
-    }
-
-    /// Video is never started from the client: the server join grant only
-    /// authorizes the microphone, so this explains the real limitation instead
-    /// of opening a fake video mode.
-    private var videoCallGate: FeatureGate {
-        FeatureGate(
-            id: "video-calls",
-            title: phoneString("conversation.video_call"),
-            symbol: "video.fill",
-            state: callsUsable ? FeatureGateState.limited : callsGate.state,
-            detail: "Видеозвонки недоступны: серверный доступ к звонкам разрешает только микрофон. Luxora не включает видеорежим."
-        )
     }
 
     #if DEBUG

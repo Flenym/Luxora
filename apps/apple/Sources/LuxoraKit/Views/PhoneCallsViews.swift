@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import LiveKit
 
 // MARK: - Calls tab
 
@@ -492,37 +493,40 @@ struct PhoneActiveCallView: View {
 
     private func content(for call: APICall) -> some View {
         VStack(spacing: 14) {
-            Spacer(minLength: 24)
-            avatarView
-            Text(conversation?.title ?? "Звонок")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .accessibilityIdentifier("call-chat-title")
-            Text(CallHistoryDerivation.callStateTitle(call.state))
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.8))
-                .accessibilityIdentifier("call-state-title")
-            if showsTimer(call.state) {
-                timerView(call)
+            ScrollView {
+                VStack(spacing: 14) {
+                    if call.mediaMode == "video" {
+                        videoStage
+                    } else {
+                        avatarView
+                    }
+                    Text(conversation?.title ?? "Звонок")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("call-chat-title")
+                    Text(CallHistoryDerivation.callStateTitle(call.state))
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.8))
+                        .accessibilityIdentifier("call-state-title")
+                    if showsTimer(call.state) {
+                        timerView(call)
+                    }
+                    Text(callsStore.mediaStatusTitle)
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.75))
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("call-media-status")
+                    if let error = callsStore.errorMessage {
+                        errorBanner(error)
+                    }
+                }
+                .padding(.top, 24)
             }
-            Text(callsStore.mediaStatusTitle)
-                .font(.footnote)
-                .foregroundStyle(.white.opacity(0.75))
-                .multilineTextAlignment(.center)
-                .accessibilityIdentifier("call-media-status")
-            if !callsStore.speakerControlAvailable {
-                Text("Управление динамиком недоступно: аудиосессия iOS не настроена.")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
-            }
-            if let error = callsStore.errorMessage {
-                errorBanner(error)
-            }
-            Spacer(minLength: 12)
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(.center, for: .alignment)
             controls
-            Spacer(minLength: 24)
+                .padding(.bottom, 12)
         }
         .padding(.horizontal, 22)
     }
@@ -540,8 +544,38 @@ struct PhoneActiveCallView: View {
         }
     }
 
+    private var videoStage: some View {
+        ZStack(alignment: .bottomTrailing) {
+            if callsStore.remoteVideos.isEmpty {
+                VStack(spacing: 12) {
+                    avatarView
+                    Text("Видеозвонок").foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 240)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 165))], spacing: 8) {
+                    ForEach(Array(callsStore.remoteVideos.enumerated()), id: \.offset) { _, track in
+                        SwiftUIVideoView(track)
+                            .frame(height: 300)
+                            .clipShape(RoundedRectangle(cornerRadius: 22))
+                            .accessibilityLabel("Видео собеседника")
+                    }
+                }
+            }
+            if let local = callsStore.localVideo {
+                SwiftUIVideoView(local)
+                    .frame(width: 84, height: 112)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.35)))
+                    .padding(10)
+                    .accessibilityLabel("Ваша камера")
+            }
+        }
+        .background(.black.opacity(0.24), in: RoundedRectangle(cornerRadius: 22))
+    }
+
     private var controls: some View {
-        HStack(spacing: 26) {
+        HStack(spacing: 6) {
             control(
                 symbol: callsStore.isMuted ? "mic.slash.fill" : "mic.fill",
                 title: callsStore.isMuted ? "Включить микрофон" : "Выключить микрофон",
@@ -549,13 +583,22 @@ struct PhoneActiveCallView: View {
                 isEnabled: callsStore.mediaState == CallsStore.MediaState.connected,
                 action: { Task { await callsStore.toggleMute() } }
             )
+            if callsStore.presentedCall?.mediaMode == "video" {
+                control(
+                    symbol: callsStore.localVideo == nil ? "video.slash.fill" : "video.fill",
+                    title: callsStore.localVideo == nil ? "Включить видео" : "Выключить видео",
+                    identifier: "call-camera",
+                    isEnabled: callsStore.mediaState == .connected && !callsStore.switchingCamera,
+                    action: { Task { await callsStore.toggleCamera() } }
+                )
+            }
             control(
-                symbol: "speaker.wave.2.fill",
+                symbol: callsStore.prefersSpeaker ? "speaker.wave.2.fill" : "speaker.fill",
                 title: "Динамик",
                 identifier: "call-speaker",
                 isEnabled: callsStore.speakerControlAvailable,
-                accessibilityValue: "Недоступно",
-                action: {}
+                accessibilityValue: callsStore.prefersSpeaker ? "Предпочтительно" : "Системный маршрут",
+                action: { callsStore.toggleSpeaker() }
             )
             control(
                 symbol: "phone.down.fill",
@@ -581,7 +624,7 @@ struct PhoneActiveCallView: View {
             VStack(spacing: 7) {
                 Image(systemName: symbol)
                     .font(.title3.weight(.semibold))
-                    .frame(width: 62, height: 62)
+                    .frame(width: 54, height: 54)
                     .background(isEnabled ? tint : Color.white.opacity(0.07), in: Circle())
                 Text(title)
                     .font(.caption2)
@@ -589,7 +632,7 @@ struct PhoneActiveCallView: View {
                     .multilineTextAlignment(.center)
             }
             .foregroundStyle(isEnabled ? Color.white : Color.white.opacity(0.4))
-            .frame(minWidth: 88, minHeight: 92)
+            .frame(maxWidth: .infinity, minHeight: 92)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

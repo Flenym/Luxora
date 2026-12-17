@@ -1,24 +1,45 @@
 import Foundation
 import LiveKit
 
-/// Voice media for one call, over the LiveKit SDK.
-///
-/// The server issues a join grant (`serverUrl` + LiveKit token) that allows
-/// publishing the microphone only. The token is used once to connect and is
-/// never logged or stored by this type.
-///
+/// Audio and opt-in camera media. Never persist or log the join grant.
 /// One session per call. A session is not reused after `stop()`.
 @MainActor
 final class CallMediaSession {
     enum Event: Sendable {
         case connected
-        case remoteAudioSubscribed(count: Int)
+        case subscriptionsChanged
         case disconnected(reason: String?)
     }
 
     private let room: Room
     private let relay: Relay
-    private var remoteAudioTrackCount = 0
+    private var stopped = false
+
+    var remoteAudioCount: Int {
+        room.remoteParticipants.values.flatMap { $0.trackPublications.values }
+            .filter { $0.kind == .audio && $0.track != nil && !$0.isMuted }.count
+    }
+
+    var remoteVideos: [VideoTrack] {
+        room.remoteParticipants.values.flatMap { $0.trackPublications.values }
+            .filter { $0.source == .camera && !$0.isMuted }
+            .compactMap { $0.track as? VideoTrack }
+    }
+
+    func setCamera(enabled: Bool) async throws -> VideoTrack? {
+        guard !stopped else { throw CancellationError() }
+        let publication = try await room.localParticipant.setCamera(enabled: enabled)
+        guard !stopped else {
+            await room.disconnect()
+            throw CancellationError()
+        }
+        guard enabled else { return nil }
+        guard let track = publication?.track as? VideoTrack else {
+            try await room.localParticipant.setCamera(enabled: false)
+            throw LuxoraAPIError.invalidResponse
+        }
+        return track
+    }
 
     /// Truthful published microphone state of this session. `start` enables the
     /// microphone, so this only becomes false through `setMicrophone`.
@@ -36,7 +57,15 @@ final class CallMediaSession {
     /// the microphone cannot be published (permission denied, no input).
     func start(serverURL: String, token: String) async throws {
         try await room.connect(url: serverURL, token: token)
+        guard !stopped else {
+            await room.disconnect()
+            throw CancellationError()
+        }
         try await room.localParticipant.setMicrophone(enabled: true)
+        guard !stopped else {
+            await room.disconnect()
+            throw CancellationError()
+        }
         isMicrophoneEnabled = true
         relay.emit(.connected)
     }
@@ -51,14 +80,8 @@ final class CallMediaSession {
 
     /// Leaves the room and releases the microphone and remote audio.
     func stop() async {
+        stopped = true
         await room.disconnect()
-    }
-
-    /// Track-level accounting is done by the relay, so the UI sees the count of
-    /// subscribed remote audio tracks, not the SDK's internal list.
-    fileprivate func noteRemoteAudio(_ delta: Int) {
-        remoteAudioTrackCount = max(0, remoteAudioTrackCount + delta)
-        relay.emit(.remoteAudioSubscribed(count: remoteAudioTrackCount))
     }
 }
 
@@ -66,7 +89,6 @@ final class CallMediaSession {
 /// main actor. It holds no reference back to the session, only the event sink.
 private final class Relay: RoomDelegate, @unchecked Sendable {
     private let onEvent: @MainActor (CallMediaSession.Event) -> Void
-    private var remoteAudio = 0
 
     init(onEvent: @escaping @MainActor (CallMediaSession.Event) -> Void) {
         self.onEvent = onEvent
@@ -76,20 +98,19 @@ private final class Relay: RoomDelegate, @unchecked Sendable {
         Task { @MainActor in self.onEvent(event) }
     }
 
-    func room(_: Room, participant _: RemoteParticipant, didSubscribeTrack publication: RemoteTrackPublication) {
-        guard publication.kind == .audio else { return }
-        remoteAudio += 1
-        emit(.remoteAudioSubscribed(count: remoteAudio))
+    func room(_: Room, participant _: RemoteParticipant, didSubscribeTrack _: RemoteTrackPublication) {
+        emit(.subscriptionsChanged)
     }
 
-    func room(_: Room, participant _: RemoteParticipant, didUnsubscribeTrack publication: RemoteTrackPublication) {
-        guard publication.kind == .audio else { return }
-        remoteAudio = max(0, remoteAudio - 1)
-        emit(.remoteAudioSubscribed(count: remoteAudio))
+    func room(_: Room, participant _: RemoteParticipant, didUnsubscribeTrack _: RemoteTrackPublication) {
+        emit(.subscriptionsChanged)
+    }
+
+    func room(_: Room, participant _: LiveKit.Participant, trackPublication _: TrackPublication, didUpdateIsMuted _: Bool) {
+        emit(.subscriptionsChanged)
     }
 
     func room(_: Room, didDisconnectWithError error: LiveKitError?) {
-        remoteAudio = 0
         emit(.disconnected(reason: error.map { String(describing: $0) }))
     }
 }

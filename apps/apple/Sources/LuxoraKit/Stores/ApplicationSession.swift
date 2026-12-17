@@ -299,7 +299,11 @@ public final class ApplicationSession {
     public private(set) var globalSearchStore: GlobalSearchStore?
     public private(set) var safetyReportsStore: SafetyReportsStore?
     public private(set) var accountDataStore: AccountDataStore?
-    private(set) var callsStore: CallsStore?
+    private(set) var callsStore: CallsStore? {
+        didSet {
+            if oldValue !== callsStore { oldValue?.stopMedia() }
+        }
+    }
     public private(set) var synchronizedDraftStore: SynchronizedChatDraftStore?
     public let avatarImageCache = AuthenticatedAvatarImageCache()
     public let attachmentImageCache = AuthenticatedAvatarImageCache(byteLimit: 128 * 1_024 * 1_024)

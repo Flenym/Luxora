@@ -20,7 +20,7 @@ struct CallBanner: View {
                     .foregroundStyle(.green)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline)
-                    Text(CallHistoryDerivation.incomingRingLabel(state: incoming.state))
+                    Text(incoming.mediaMode == "video" ? "Видеозвонок · камера выключена" : CallHistoryDerivation.incomingRingLabel(state: incoming.state))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("call-incoming-state")

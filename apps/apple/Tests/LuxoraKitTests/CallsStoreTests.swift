@@ -27,6 +27,7 @@ final class CallsStoreTests: XCTestCase {
         state: CallStateValue,
         creator: UUID,
         myStatus: String,
+        mediaMode: String = "audio",
         revision: Int = 1,
         endReason: String? = nil,
         myAcceptedAtMs: Int? = nil,
@@ -38,7 +39,7 @@ final class CallsStoreTests: XCTestCase {
             callId: callID,
             chatId: chatID,
             kind: "one_to_one",
-            mediaMode: "audio",
+            mediaMode: mediaMode,
             state: state,
             revision: revision,
             epoch: 1,
@@ -72,6 +73,33 @@ final class CallsStoreTests: XCTestCase {
 
         XCTAssertEqual(store.incomingCall?.callId, callID)
         XCTAssertEqual(store.activeCall?.callId, callID)
+    }
+
+    func testMediaSourcesRequireAcceptedMembershipAndKnownMode() {
+        let accepted = call(state: .connecting, creator: peer, myStatus: "accepted")
+        XCTAssertEqual(CallsStore.sources(for: accepted, accountID: me), ["microphone"])
+        XCTAssertNil(CallsStore.sources(for: accepted, accountID: UUID()))
+        for status in ["invited", "ringing", "left", "removed"] {
+            let blocked = call(state: .active, creator: peer, myStatus: status, mediaMode: "video")
+            XCTAssertNil(CallsStore.sources(for: blocked, accountID: me))
+        }
+        let video = call(state: .active, creator: peer, myStatus: "active", mediaMode: "video")
+        XCTAssertEqual(CallsStore.sources(for: video, accountID: me), ["microphone", "camera"])
+        let unknown = call(state: .active, creator: peer, myStatus: "active", mediaMode: "unknown")
+        XCTAssertNil(CallsStore.sources(for: unknown, accountID: me))
+    }
+
+    func testCameraStaysOffBeforeJoinAndStaleRingDoesNotReplaceActiveVideo() async {
+        let store = makeStore()
+        store.apply(call(state: .active, creator: peer, myStatus: "active", mediaMode: "video", revision: 5))
+        store.apply(call(state: .ringing, creator: peer, myStatus: "ringing", mediaMode: "video"))
+        XCTAssertNil(store.incomingCall)
+        XCTAssertEqual(store.presentedCall?.revision, 5)
+        await store.toggleCamera()
+        XCTAssertNil(store.localVideo)
+        store.stopMedia()
+        XCTAssertNil(store.presentedCall)
+        XCTAssertTrue(store.remoteVideos.isEmpty)
     }
 
     func testCreatorNeverSeesOwnCallAsIncoming() {
