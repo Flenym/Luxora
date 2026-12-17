@@ -61,10 +61,10 @@ check: check-truth typecheck test
 
 check-truth:
 	bash infra/validate-public-metadata.sh
-	@rg -q '^    release: Beta-0\.1$$' infra/observability/prometheus/prometheus.yml || { \
+	@rg --crlf -q '^    release: Beta-0\.1$$' infra/observability/prometheus/prometheus.yml || { \
 		echo "Prometheus external release label must be exactly Beta-0.1."; exit 1; \
 	}
-	@rg -q '^Owner and developer: \*\*Flenym\*\*\.$$' infra/README.md || { \
+	@rg --crlf -q '^Owner and developer: \*\*Flenym\*\*\.$$' infra/README.md || { \
 		echo "Infrastructure ownership metadata must be exactly Flenym."; exit 1; \
 	}
 	# The strict client-copy gate covers the native clients, the desktop shell,
