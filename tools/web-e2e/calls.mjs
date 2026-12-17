@@ -109,6 +109,10 @@ try {
             video.getVideoPlaybackQuality().totalVideoFrames > 2 : !video);
       }, { timeout: 35000 }, mode);
       assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /calls are not connected in this build/i);
+      assert.ok(await page.evaluate(() => {
+        const card = document.querySelector(".call-card");
+        return card.scrollHeight <= card.clientHeight + 1;
+      }), "call controls and privacy notice should fit the viewport");
       await page.screenshot({ path: join(output, mode + "-" + index + ".png") });
     }));
     const history = await fetch(api + "/v1/calls?chatId=" + chat.id, {

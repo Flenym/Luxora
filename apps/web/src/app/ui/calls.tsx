@@ -113,7 +113,7 @@ export function ActiveCallOverlay({ onNotify }: { onNotify: Notify }) {
             {call.mediaMode === "video" ? <Video size={18} aria-hidden="true" /> : <Phone size={18} aria-hidden="true" />}
             {call.mediaMode === "video" ? s.calls.videoMode : s.calls.audioMode}
           </span>
-          <button
+          {ended && <button
             type="button"
             className="icon-button icon-button--sm icon-button--ghost"
             aria-label={s.calls.dismiss}
@@ -121,7 +121,7 @@ export function ActiveCallOverlay({ onNotify }: { onNotify: Notify }) {
             onClick={() => api.dismissCall()}
           >
             <X size={18} aria-hidden="true" />
-          </button>
+          </button>}
         </div>
         <h2 className="call-card__title">{title}</h2>
         {api.call.tracks?.map((track) => <RemoteTrack key={track.id} track={track} />)}

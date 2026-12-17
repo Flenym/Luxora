@@ -2219,6 +2219,23 @@
   color: var(--lux-muted);
 }
 
+@media (max-height: 700px) {
+  .call-card {
+    padding: 14px 18px;
+  }
+  .call-card__title,
+  .call-card__state,
+  .call-card__media,
+  .call-card__controls,
+  .call-card__honest {
+    margin-top: 7px;
+  }
+  .call-remote-track:not([hidden]) {
+    max-height: 31dvh;
+    margin: 6px auto;
+  }
+}
+
 /* ---------------------------------------------------------------- auth screen */
 
 .auth {

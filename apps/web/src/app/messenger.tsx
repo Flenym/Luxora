@@ -205,6 +205,7 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
   const callMediaRef = useRef<CallMediaConnection | null>(null);
   const mediaLifetime = useRef<AbortController | null>(null);
   const mediaOwner = useRef<Id | null>(null);
+  const stoppedCall = useRef<Id | null>(null);
   const typingRef = useRef<Map<Id, { lastSentAt: number; stopTimer: ReturnType<typeof setTimeout> | null }>>(new Map());
   const outboxInputsRef = useRef<Map<Id, SendMessageInput>>(new Map());
   const uploadedAttachmentsRef = useRef<Map<Id, Attachment>>(new Map());
@@ -372,7 +373,7 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
     if (api === null) return;
     // Idempotent: the realtime state.changed stream and the local accept action
     // can both ask for media; only one connection is ever created per call.
-    if (mediaOwner.current !== null) return;
+    if (mediaOwner.current !== null || stoppedCall.current === call.callId) return;
     const capabilities = stateRef.current.capabilities;
     if (capabilities?.features.calls !== true) {
       // Honest: the server does not run a media plane, so it is never "connected".
@@ -1328,6 +1329,12 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
     if (api === null || active === null) return;
     const selfId = stateRef.current.user?.id ?? null;
     const scope: "self" | "everyone" = active.creatorMemberId === selfId ? "everyone" : "self";
+    stoppedCall.current = active.callId;
+    disconnectCallMedia();
+    apply((previous) => ({
+      ...previous,
+      call: { ...previous.call, media: "unavailable", mediaError: null, muted: false }
+    }));
     try {
       try {
         await api.hangupCall(active.callId, active.revision, scope);
@@ -1339,14 +1346,17 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
         } else if (latest.state !== "ended" && latest.state !== "ending") throw error;
       }
     } catch (error) {
-      apply((previous) => setError(previous, describeError(error)));
-    } finally {
-      disconnectCallMedia();
-      apply((previous) => ({
-        ...previous,
-        call: { active: null, incoming: null, media: "unavailable", mediaError: null, muted: false }
-      }));
+      if (stateRef.current.call.active?.callId === active.callId) {
+        apply((previous) => ({
+          ...previous,
+          call: { ...previous.call, media: "failed", mediaError: describeError(error) }
+        }));
+      }
+      return;
     }
+    apply((previous) => previous.call.active?.callId === active.callId
+      ? { ...previous, call: { ...previous.call, active: null } }
+      : previous);
   }, [apply, disconnectCallMedia]);
 
   const toggleCallMute = useCallback(async (): Promise<void> => {
@@ -1358,6 +1368,7 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
     const nextMuted = !stateRef.current.call.muted;
     try {
       await connection.setMuted(nextMuted);
+      if (callMediaRef.current !== connection) return;
       apply((previous) => ({ ...previous, call: { ...previous.call, muted: nextMuted } }));
     } catch (error) {
       apply((previous) => setError(previous, describeError(asLuxoraApiError(error))));
