@@ -99,7 +99,10 @@ Implemented and verified:
 
 Verification recorded for this client: **49 Vitest tests** (`api` 17,
 `realtime` 13, `store` 19) wired into the "Node, Web and Desktop" CI workflow,
-`tsc -b`/build passing, and a **committed browser E2E + accessibility gate**:
+`tsc -b`/build passing, and a **committed browser E2E + accessibility gate**.
+The local 2026-12-17 run passed 18/18 checks, including a new 390 × 844 check
+that the download control fits inside the image card and the viewport.
+The following CI results predate that addition.
 `tools/web-e2e` drives two isolated Chrome contexts against a real API and a
 temporary SQLite database (generated dev secrets and CSPRNG test accounts,
 `vite preview`, system-Chrome autodetect, process-tree cleanup) and passed in

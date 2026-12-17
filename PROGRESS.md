@@ -32,6 +32,9 @@ Use ROADMAP.md and TODO.md as canonical requirements. These are suggested bounde
 - Do not claim completion based on green historical tests, disabled controls or simulated providers. Never commit secrets; do not deploy production without explicit authorization.
 
 ## Session log
+### 2026-12-17 — Web accessibility maintenance
+- Chrome screenshot 15 exposed a clipped image download action at 390 × 844. New geometry test failed before the CSS fix (17/18), then passed. `npm --prefix apps/web run build` and `npm --prefix tools/web-e2e test` passed on Node 22.23.2 and 24.16.0 (18/18, zero axe findings across nine states). `npm --prefix apps/web test` passed 49/49 on Node 24. Vite still warns about Hero3D and LiveKit chunks above 500 kB. Screenshots remain local under tools/web-e2e/artifacts/screenshots.
+
 ### 2026-12-17 — P0-03 · member title search
 - Reproduced a missing Cyrillic result, replaced SQLite ASCII-only NOCASE matching with NFC + lowercase literal substring search. Regression covers decomposed Ё, a literal underscore, nonmembers and removal between pages. Passed in the 29-test selection below. No new public catalog or contact upload. Next server slice: check known-user pagination during relationship revocation and equal sort keys. Public-space visibility, ranking and large-list performance remain open.
 

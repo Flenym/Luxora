@@ -1520,6 +1520,10 @@
   cursor: progress;
 }
 
+.bubble:has(.attachment--image) {
+  min-width: min(13rem, 70vw);
+}
+
 .attachment--image {
   display: block;
   max-width: min(360px, 100%);
@@ -1538,6 +1542,7 @@
 
 .attachment__caption {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;

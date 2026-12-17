@@ -599,7 +599,7 @@ async function runBrowserSuite({ apiBase, webBase, accountA, accountB }) {
   }
   await screenshot(pageA, "14-calls-honest");
 
-  // Informational mobile layout screenshot (not an assertion step).
+  // Tiny images must still leave room for the entire download control.
   await pageA.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
   await sleep(500);
   const needsOpenChat = await pageA.evaluate(() => !document.querySelector('[data-testid="message-input"]'));
@@ -609,6 +609,16 @@ async function runBrowserSuite({ apiBase, webBase, accountA, accountB }) {
     await sleep(500);
   }
   await screenshot(pageA, "15-mobile-conversation");
+  await waitForSelector(pageA, ".attachment--image .attachment__download", 20_000);
+  const downloadFits = await pageA.evaluate(() => {
+    const image = document.querySelector(".attachment--image");
+    const card = image.getBoundingClientRect();
+    const button = image.querySelector(".attachment__download").getBoundingClientRect();
+    return button.width > 0 && button.height > 0 && button.left >= card.left &&
+      button.right <= card.right && button.top >= card.top && button.bottom <= card.bottom &&
+      card.left >= 0 && card.right <= window.innerWidth;
+  });
+  record("mobile image download control fits inside its card", downloadFits);
   await pageA.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
 
   // 12. Profile + sign-out returns to the auth screen.
