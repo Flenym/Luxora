@@ -24,11 +24,15 @@ final class PhoneVoiceRecorder {
     private var meterTimer: Timer?
     private var startedAt: Date?
     private var outputURL: URL?
+    private var permissionRequest: UUID?
+    private var onLimit: ((PendingMediaAttachment) -> Void)?
 
     var isRecording: Bool { state == .recording }
 
-    func start() {
-        guard state == .idle else { return }
+    func start(onLimit: @escaping (PendingMediaAttachment) -> Void) {
+        guard state == .idle, permissionRequest == nil else { return }
+        let request = UUID()
+        permissionRequest = request
         errorMessage = nil
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -42,40 +46,49 @@ final class PhoneVoiceRecorder {
                     }
                 }
             }
+            guard self.permissionRequest == request else { return }
+            self.permissionRequest = nil
             guard granted else {
                 self.errorMessage = "Разрешите доступ к микрофону в настройках iPhone."
                 return
             }
+            self.onLimit = onLimit
             self.beginRecording()
         }
     }
 
     func stop() -> PendingMediaAttachment? {
-        guard state == .recording, let recorder, let outputURL, let startedAt else { return nil }
+        guard state == .recording, let recorder, let outputURL else { return nil }
         state = .finishing
         meterTimer?.invalidate()
         meterTimer = nil
+        let durationMs = Int(recorder.currentTime * 1_000)
         recorder.stop()
-        let durationMs = max(1_000, Int(Date().timeIntervalSince(startedAt) * 1_000))
-        guard let data = try? Data(contentsOf: outputURL), data.count > 1_024 else {
+        defer { try? FileManager.default.removeItem(at: outputURL) }
+        guard durationMs >= 1_000, let data = try? Data(contentsOf: outputURL), data.count > 1_024 else {
             reset()
             errorMessage = "Запись слишком короткая. Попробуйте ещё раз."
             return nil
         }
-        try? FileManager.default.removeItem(at: outputURL)
+        guard data.count <= 26_214_400, durationMs <= 3_600_000 else {
+            reset()
+            errorMessage = "Запись превышает лимит. Запишите более короткое сообщение."
+            return nil
+        }
         let pending = PendingMediaAttachment(
             kind: "voice",
             fileName: "voice-note.m4a",
             mimeType: "audio/mp4",
             data: data,
             durationMs: durationMs,
-            waveform: Self.downsampled(levels, to: 100)
+            waveform: levels.isEmpty ? nil : Self.downsampled(levels, to: 100)
         )
         reset()
         return pending
     }
 
     func cancel() {
+        permissionRequest = nil
         meterTimer?.invalidate()
         recorder?.stop()
         if let outputURL { try? FileManager.default.removeItem(at: outputURL) }
@@ -95,14 +108,15 @@ final class PhoneVoiceRecorder {
                 AVNumberOfChannelsKey: 1,
                 AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
             ]
+            self.outputURL = url
             let recorder = try AVAudioRecorder(url: url, settings: settings)
             recorder.isMeteringEnabled = true
             guard recorder.record() else {
+                cancel()
                 errorMessage = "Не удалось начать запись."
                 return
             }
             self.recorder = recorder
-            self.outputURL = url
             self.startedAt = Date()
             self.elapsedSeconds = 0
             self.levels = []
@@ -111,6 +125,7 @@ final class PhoneVoiceRecorder {
                 Task { @MainActor [weak self] in self?.sampleMeter() }
             }
         } catch {
+            cancel()
             errorMessage = "Микрофон недоступен. Проверьте настройки."
         }
     }
@@ -123,12 +138,17 @@ final class PhoneVoiceRecorder {
         levels.append(Int(clamped * 255))
         if levels.count > 600 { levels.removeFirst(levels.count - 600) }
         elapsedSeconds = Int(Date().timeIntervalSince(startedAt))
-        if elapsedSeconds >= 3_600 {
-            _ = stop()
+        if elapsedSeconds >= 3_599 {
+            let deliver = onLimit
+            if let media = stop() { deliver?(media) }
         }
     }
 
     private func reset() {
+        if outputURL != nil {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        onLimit = nil
         recorder = nil
         outputURL = nil
         startedAt = nil

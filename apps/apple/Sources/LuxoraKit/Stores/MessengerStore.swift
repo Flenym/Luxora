@@ -66,6 +66,9 @@ public final class MessengerStore {
     public var selectedConversationID: UUID? {
         didSet {
             guard oldValue != selectedConversationID else { return }
+            composerMedia = []
+            composerTranscriptionConsent = false
+            mediaUploadError = nil
             handleComposerConversationChange(from: oldValue)
         }
     }
@@ -266,7 +269,8 @@ public final class MessengerStore {
     public var canSend: Bool {
         guard connectionState == .online,
               let selectedConversationID,
-              !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !isUploadingMedia,
+              !composerMedia.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               draft.unicodeScalars.count <= SynchronizedChatDraft.maximumTextCodePoints
         else { return false }
         if unresolvedReplyIDsByConversation[selectedConversationID] != nil {
@@ -283,6 +287,10 @@ public final class MessengerStore {
             return false
         }
 
+        if !composerMedia.isEmpty {
+            if case .edit = composerMode { return false }
+            return remoteAttachmentUploader != nil && remoteMediaMessageSender != nil
+        }
         switch composerMode {
         case .new:
             // A selected topic must survive the round trip: only topic-capable
@@ -2254,13 +2262,19 @@ public final class MessengerStore {
 
     /// Appends picked media to the composer payload (Telegram-style chips).
     public func addComposerMedia(_ items: [PendingMediaAttachment]) {
-        guard !items.isEmpty else { return }
+        guard !items.isEmpty, !isUploadingMedia, selectedConversationID != nil else { return }
+        guard composerMedia.count + items.count <= 10 else {
+            mediaUploadError = "В одно сообщение можно добавить до 10 вложений."
+            return
+        }
         mediaUploadError = nil
-        composerMedia.append(contentsOf: items.prefix(max(0, 10 - composerMedia.count)))
+        composerMedia.append(contentsOf: items)
     }
 
     public func removeComposerMedia(id: UUID) {
+        guard !isUploadingMedia else { return }
         composerMedia.removeAll { $0.id == id }
+        if !composerMedia.contains(where: { $0.kind == "voice" }) { composerTranscriptionConsent = false }
     }
 
     public func clearMediaUploadError() {
@@ -2278,6 +2292,9 @@ public final class MessengerStore {
               !isUploadingMedia
         else { return }
         let items = composerMedia
+        let consent = composerTranscriptionConsent && items.contains { $0.kind == "voice" }
+        let draftGeneration = composerDraftGenerations[conversationID]
+        let lifecycle = conversationLifecycleGenerations[conversationID] ?? 0
         isUploadingMedia = true
         mediaUploadProgress = 0
         mediaUploadError = nil
@@ -2304,13 +2321,26 @@ public final class MessengerStore {
                 } catch {
                     await MainActor.run { [weak self] in
                         self?.isUploadingMedia = false
-                        self?.mediaUploadError = Self.mediaUploadFailureMessage(error)
+                        if self?.selectedConversationID == conversationID {
+                            self?.mediaUploadError = Self.mediaUploadFailureMessage(error)
+                        }
                     }
                     return
                 }
             }
             await MainActor.run { [weak self] in
-                self?.finishMediaSend(
+                guard let self else { return }
+                self.isUploadingMedia = false
+                self.mediaUploadProgress = 0
+                guard self.ownsConversationLifecycle(conversationID, generation: lifecycle) else { return }
+                if self.selectedConversationID == conversationID {
+                    self.composerMedia = []
+                    self.composerTranscriptionConsent = false
+                }
+                if self.composerDraftGenerations[conversationID] == draftGeneration {
+                    self.clearComposerAfterSending(chatID: conversationID)
+                }
+                self.finishMediaSend(
                     conversationID: conversationID,
                     body: body,
                     replyToMessageID: replyToMessageID,
@@ -2318,6 +2348,7 @@ public final class MessengerStore {
                     topicID: topicID,
                     attachmentIDs: attachmentIDs,
                     attachments: attachments,
+                    consent: consent,
                     mediaSender: mediaSender
                 )
             }
@@ -2332,14 +2363,9 @@ public final class MessengerStore {
         topicID: UUID?,
         attachmentIDs: [UUID],
         attachments: [MessageAttachment],
+        consent: Bool,
         mediaSender: @escaping (@Sendable (UUID, UUID, String, UUID?, [UUID], Bool, UUID?) async throws -> ChatMessage)
     ) {
-        isUploadingMedia = false
-        mediaUploadProgress = 0
-        composerMedia = []
-        let consent = composerTranscriptionConsent && attachments.contains { $0.isVoice }
-        composerTranscriptionConsent = false
-
         let clientID = UUID()
         var message = ChatMessage(
             id: clientID,
@@ -2361,8 +2387,14 @@ public final class MessengerStore {
             attachmentIDs: attachmentIDs,
             transcriptionConsent: consent
         )
-        let preview = attachments.contains { $0.isImage } && body.isEmpty ? "Фото" : (body.isEmpty ? "Файл" : body)
-        clearComposerAfterSending(chatID: conversationID)
+        let label = switch attachments.first?.kind {
+        case "voice": "Голосовое сообщение"
+        case "video_message": "Видеосообщение"
+        case "video": "Видео"
+        case "image": "Фото"
+        default: "Файл"
+        }
+        let preview = body.isEmpty ? label : body
         updateConversationPreview(conversationID, text: preview)
 
         startMediaDelivery(

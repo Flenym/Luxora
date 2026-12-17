@@ -469,6 +469,35 @@ final class MessengerSynchronizedDraftIntegrationTests: XCTestCase {
         XCTAssertEqual(messenger.composerModeBeforeEditing, .new)
     }
 
+    func testMediaOnlyDraftRequiresTransportAndNeverFollowsChatSwitch() {
+        let store = makeMessenger(messages: [chatA: [], chatB: []])
+        let voice = PendingMediaAttachment(
+            kind: "voice", fileName: "voice.m4a", mimeType: "audio/mp4",
+            data: Data([1]), durationMs: 1200
+        )
+        store.addComposerMedia([voice])
+        XCTAssertFalse(store.canSend)
+        store.remoteAttachmentUploader = { _ in throw CancellationError() }
+        store.remoteMediaMessageSender = { _, _, _, _, _, _, _ in throw CancellationError() }
+        XCTAssertTrue(store.canSend)
+        store.connectionState = .offline
+        XCTAssertFalse(store.canSend)
+        store.connectionState = .online
+        store.composerTranscriptionConsent = true
+        store.selectConversation(chatB)
+        XCTAssertTrue(store.composerMedia.isEmpty)
+        XCTAssertFalse(store.composerTranscriptionConsent)
+        XCTAssertFalse(store.canSend)
+        store.addComposerMedia([PendingMediaAttachment(
+            kind: "video_message", fileName: "circle.mov", mimeType: "video/quicktime",
+            data: Data([2]), durationMs: 1200
+        )])
+        XCTAssertTrue(store.canSend)
+        store.sendDraft()
+        XCTAssertTrue(store.isUploadingMedia)
+        XCTAssertFalse(store.canSend)
+    }
+
     private func makeMessenger(
         messages: [UUID: [ChatMessage]],
         loadedConversationIDs: Set<UUID>? = nil

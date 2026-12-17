@@ -3,6 +3,8 @@ import SwiftUI
 #if canImport(UIKit)
 import UIKit
 import PhotosUI
+import AVFoundation
+import UniformTypeIdentifiers
 #endif
 
 // MARK: - Media attachments (Telegram-style photo/file messaging)
@@ -28,7 +30,7 @@ struct PhoneComposerMediaStrip: View {
                                 .frame(width: 64, height: 64)
                                 .overlay {
                                     VStack(spacing: 3) {
-                                        Image(systemName: "doc.fill")
+                                        Image(systemName: item.kind == "video_message" ? "video.circle.fill" : item.kind == "voice" ? "waveform" : "doc.fill")
                                             .font(.system(size: 18, weight: .semibold))
                                         Text(item.fileName)
                                             .font(.system(size: 8))
@@ -60,6 +62,10 @@ struct PhoneComposerMediaStrip: View {
 struct PhoneMediaPickerSheet: View {
     let onPhotosPicked: ([PhotosPickerItem]) -> Void
     let onPickFile: () -> Void
+    let onRecord: (PendingMediaAttachment) -> Void
+    @State private var showCamera = false
+    @State private var checking = false
+    @State private var recordingError: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -91,6 +97,46 @@ struct PhoneMediaPickerSheet: View {
             }
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("media-picker-photos")
+
+            Button {
+                checking = true
+                recordingError = nil
+                Task {
+                    defer { checking = false }
+                    guard UIImagePickerController.isSourceTypeAvailable(.camera),
+                          UIImagePickerController.availableMediaTypes(for: .camera)?.contains(UTType.movie.identifier) == true
+                    else {
+                        recordingError = "Камера недоступна на этом устройстве."
+                        return
+                    }
+                    guard await AVCaptureDevice.requestAccess(for: .video),
+                          await AVCaptureDevice.requestAccess(for: .audio) else {
+                        recordingError = "Разрешите доступ к камере и микрофону в настройках iPhone."
+                        return
+                    }
+                    showCamera = true
+                }
+            } label: {
+                Label("Записать кружок · до 1 мин", systemImage: "video.circle.fill")
+                    .frame(maxWidth: .infinity, minHeight: 46)
+            }
+            .disabled(checking)
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("media-record-circle")
+            .fullScreenCover(isPresented: $showCamera) {
+                PhoneCircleCamera { media, error in
+                    showCamera = false
+                    recordingError = error
+                    if let media {
+                        onRecord(media)
+                        dismiss()
+                    }
+                }
+                .ignoresSafeArea()
+            }
+            if let recordingError {
+                Text(recordingError).font(.footnote).foregroundStyle(.secondary)
+            }
 
             Button {
                 dismiss()
@@ -130,6 +176,8 @@ struct PhoneMessageAttachmentList: View {
                         cache: cache,
                         onOpen: { onOpenImage(attachment) }
                     )
+                } else if attachment.kind == "video_message" || attachment.kind == "video" {
+                    PhoneVideoMessage(attachment: attachment, cache: cache)
                 } else if attachment.isVoice {
                     PhoneVoiceMessageView(
                         attachment: attachment,

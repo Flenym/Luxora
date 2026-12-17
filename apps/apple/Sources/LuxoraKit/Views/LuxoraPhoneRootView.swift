@@ -2293,6 +2293,9 @@ private struct PhoneDirectConversationView: View {
 
     private var conversationComposerArea: some View {
         VStack(spacing: 0) {
+            if let error = voiceRecorder.errorMessage {
+                Text(error).font(.footnote).foregroundStyle(.orange)
+            }
             if voiceRecorder.isRecording {
                 PhoneVoiceRecordingBar(
                     elapsedSeconds: voiceRecorder.elapsedSeconds,
@@ -2493,12 +2496,16 @@ private struct PhoneDirectConversationView: View {
         if voiceRecorder.isRecording {
             finishVoiceRecording()
         } else {
-            voiceRecorder.start()
+            let chatID = conversation.id
+            voiceRecorder.start { [weak store] pending in
+                guard store?.selectedConversationID == chatID else { return }
+                store?.addComposerMedia([pending])
+            }
         }
     }
 
     private func finishVoiceRecording() {
-        if let pending = voiceRecorder.stop() {
+        if let pending = voiceRecorder.stop(), store.selectedConversationID == conversation.id {
             store.addComposerMedia([pending])
         }
     }
@@ -2697,13 +2704,19 @@ private struct PhoneDirectConversationView: View {
                     conversationComposerArea
                 }
             }
-            .sheet(isPresented: $presentsMediaPicker) {                PhoneMediaPickerSheet(
+            .onDisappear { voiceRecorder.cancel() }
+            .sheet(isPresented: $presentsMediaPicker) {
+                PhoneMediaPickerSheet(
                     onPhotosPicked: { items in
                         pickedPhotoItems = items
                     },
-                    onPickFile: { presentsFilePicker = true }
+                    onPickFile: { presentsFilePicker = true },
+                    onRecord: { media in
+                        guard store.selectedConversationID == conversation.id else { return }
+                        store.addComposerMedia([media])
+                    }
                 )
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $presentsScheduleSheet) {
                 PhoneScheduleMessageSheet(
@@ -2750,6 +2763,7 @@ private struct PhoneDirectConversationView: View {
                             data: data
                         )
                     }
+                    guard store.selectedConversationID == conversation.id else { return }
                     store.addComposerMedia(media)
                 }
             }
@@ -2762,6 +2776,7 @@ private struct PhoneDirectConversationView: View {
                             media.append(pending)
                         }
                     }
+                    guard store.selectedConversationID == conversation.id else { return }
                     store.addComposerMedia(media)
                     pickedPhotoItems = []
                 }
