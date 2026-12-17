@@ -464,6 +464,7 @@ export function ProfileDialog({ open, onClose, onNotify }: { open: boolean; onCl
               data-testid="profile-edit-name"
               value={displayName}
               maxLength={80}
+              disabled={saving}
               onChange={(event) => setDisplayName(event.target.value)}
               aria-label={s.dialogs.profile.displayName}
             />
@@ -476,6 +477,8 @@ export function ProfileDialog({ open, onClose, onNotify }: { open: boolean; onCl
             <textarea
               data-testid="profile-edit-bio"
               value={bio}
+              maxLength={500}
+              disabled={saving}
               rows={3}
               onChange={(event) => setBio(event.target.value)}
               placeholder={s.dialogs.profile.bioPlaceholder}
@@ -494,7 +497,7 @@ export function ProfileDialog({ open, onClose, onNotify }: { open: boolean; onCl
             {saving ? <Spinner /> : null}
             {saving ? s.dialogs.profile.saving : s.dialogs.profile.save}
           </button>
-          {saved ? (
+          {saved && !dirty ? (
             <span className="profile-form__saved" role="status">
               <Check size={15} aria-hidden="true" /> {s.dialogs.profile.saved}
             </span>

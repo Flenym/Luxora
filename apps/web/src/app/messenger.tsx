@@ -1393,13 +1393,15 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
 
   const updateProfile = useCallback(async (patch: { displayName?: string; bio?: string }): Promise<void> => {
     const api = apiRef.current;
-    if (api === null) return;
-    try {
-      const user = await api.updateMe(patch);
-      apply((previous) => ({ ...previous, user }));
-    } catch (error) {
-      apply((previous) => setError(previous, describeError(error)));
+    if (api === null) {
+      throw new LuxoraApiError({ code: "INTERNAL_ERROR", message: "The messenger is not ready", status: 0 });
     }
+    // Let the dialog preserve unsaved input and report failures, including offline edits.
+    const user = await api.updateMe(patch);
+    if (api !== apiRef.current || user.id !== stateRef.current.user?.id) {
+      throw new LuxoraApiError({ code: "UNAUTHENTICATED", message: "Session changed", status: 401 });
+    }
+    apply((previous) => ({ ...previous, user }));
   }, [apply]);
 
   const searchChats = useCallback(async (query: string): Promise<Chat[]> => {
