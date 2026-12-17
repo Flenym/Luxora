@@ -82,6 +82,36 @@ describe("conversation search", () => {
     return { status: response.statusCode, body: response.json() as unknown };
   }
 
+  it("matches Cyrillic literally and rechecks membership between title pages", async () => {
+    await boot();
+    const owner = await register("title_owner");
+    const reader = await register("title_reader");
+    await establishAcceptedRelationship(app!, owner, reader);
+    const shared = [
+      await createGroup(owner, "СЪЁМКА_1", [reader.id]),
+      await createGroup(owner, "Съёмка_2", [reader.id]),
+      await createGroup(owner, "съёмка_3", [reader.id])
+    ];
+    await createGroup(owner, "Съёмка_секрет");
+    await createGroup(owner, "СъёмкаX4", [reader.id]);
+    const first = await search(reader, { q: "ЁмКа_".normalize("NFD"), limit: "1" });
+    expect(first.status).toBe(200);
+    const { items, nextCursor } = first.body as { items: ChatItem[]; nextCursor: string };
+    expect(items).toHaveLength(1);
+    expect(shared).toContain(items[0]!.id);
+    expect(typeof nextCursor).toBe("string");
+    const remaining = shared.filter((id) => id !== items[0]!.id);
+    const removed = remaining[0]!;
+    const member = app!.luxora.store.getChatMember(removed, reader.id)!;
+    expect(app!.luxora.store.removeChatMember(
+      removed, reader.id, member.revision, new Date().toISOString()
+    )).not.toBeNull();
+    const second = await search(reader, { q: "ёмка_", cursor: nextCursor, limit: "1" });
+    expect(second).toMatchObject({
+      status: 200, body: { items: [{ id: remaining[1] }], nextCursor: null }
+    });
+  });
+
   it("finds member groups by title substring and pages them", async () => {
     await boot();
     const alice = await register("alice_chatsearch");

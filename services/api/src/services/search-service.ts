@@ -42,7 +42,6 @@ export class SearchService {
     items: Chat[];
     nextCursor: string | null;
   } {
-    const escaped = query.replace(/[\\%_]/gu, (char) => `\\${char}`);
-    return this.store.searchChats(userId, `%${escaped}%`, limit, cursor);
+    return this.store.searchChats(userId, query, limit, cursor);
   }
 }

@@ -3006,6 +3006,10 @@ function latestTimestamp(first: string, ...rest: Array<string | null | undefined
   first);
 }
 
+function normalizeChatTitle(value: string): string {
+  return value.normalize("NFC").toLowerCase();
+}
+
 const WAL_BOOTSTRAP_RETRY_DELAY_MS = 10;
 const WAL_BOOTSTRAP_RETRY_WINDOW_MS = 5_000;
 const walBootstrapWait = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
@@ -3054,6 +3058,7 @@ export class SqliteStore implements Store {
       enableWalWithBoundedBusyRetry(this.#db, databasePath);
       this.#db.pragma("busy_timeout = 5000");
       this.#db.pragma("synchronous = NORMAL");
+      this.#db.function("normalize_chat_title", { deterministic: true, directOnly: true }, normalizeChatTitle);
       this.#migrate();
       this.#backfillPasskeyAuthenticatorMetadata();
     } catch (error) {
@@ -10564,25 +10569,24 @@ export class SqliteStore implements Store {
   /**
    * Conversation search (SRCH-003, first slice): substring match over
    * group/channel titles, membership-scoped. Titles are plaintext, so no
-   * blind index is needed. Matching is ASCII case-insensitive substring
-   * (LIKE … COLLATE NOCASE); full Unicode case folding arrives with the
-   * token-index follow-up. Direct chats are excluded — DMs are found via
+   * blind index is needed. SQLite NOCASE handles ASCII only, so normalize
+   * before literal substring matching. Direct chats are excluded — DMs are found via
    * people search.
    */
-  searchChats(userId: string, titlePattern: string, limit: number, cursor?: string): { items: Chat[]; nextCursor: string | null } {
+  searchChats(userId: string, titleQuery: string, limit: number, cursor?: string): { items: Chat[]; nextCursor: string | null } {
     const decoded = decodeCursor(cursor);
     const rows = this.#db.prepare(`
       SELECT c.id, c.updated_at FROM chats c
       JOIN chat_members cm ON cm.chat_id = c.id AND cm.user_id = @userId
       WHERE c.kind IN ('group', 'channel')
         AND c.title IS NOT NULL
-        AND c.title LIKE @pattern ESCAPE '\\' COLLATE NOCASE
+        AND instr(normalize_chat_title(c.title), @query) > 0
         AND (@cursorValue IS NULL OR c.updated_at < @cursorValue
           OR (c.updated_at = @cursorValue AND c.id < @cursorId))
       ORDER BY c.updated_at DESC, c.id DESC LIMIT @take
     `).all({
       userId,
-      pattern: titlePattern,
+      query: normalizeChatTitle(titleQuery),
       cursorValue: decoded?.value ?? null,
       cursorId: decoded?.id ?? null,
       take: limit + 1

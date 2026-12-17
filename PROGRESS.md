@@ -32,6 +32,9 @@ Use ROADMAP.md and TODO.md as canonical requirements. These are suggested bounde
 - Do not claim completion based on green historical tests, disabled controls or simulated providers. Never commit secrets; do not deploy production without explicit authorization.
 
 ## Session log
+### 2026-12-17 — P0-03 · member title search
+- Reproduced a missing Cyrillic result, replaced SQLite ASCII-only NOCASE matching with NFC + lowercase literal substring search. Regression covers decomposed Ё, a literal underscore, nonmembers and removal between pages. Passed in the 29-test selection below. No new public catalog or contact upload. Next server slice: check known-user pagination during relationship revocation and equal sort keys. Public-space visibility, ranking and large-list performance remain open.
+
 ### 2026-12-17 — P0-02 · V2 replay
 - Added a real WebSocket disconnect after applying one dispatch. Replayed both stale and persisted cursors across another account's events and checked ordered IDs, resume position, private trailing gap, checkpoint and HTTP history. Existing tests also cover revoked sessions and authorization changes. This exercises interrupted client application, not packet loss emulation.
 - After the API edits on Node 22.23.2, `npm --prefix services/api run typecheck`, `npm --prefix services/api run build` and `npm --prefix services/api test -- search sync-reconciliation authorization-matrix` passed (29 tests in four files). Full 759-test result below is the original baseline.
