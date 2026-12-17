@@ -198,6 +198,78 @@ describe("v2 realtime reconciliation", () => {
     await repeated.client.expectNoMatch((message) => message.type === "dispatch");
   });
 
+  it("recovers a partially applied replay across private gaps and a repeated cursor", async () => {
+    app = await buildApp({ config: testConfig(), logger: false });
+    const address = await app.listen({ host: "127.0.0.1", port: 0 });
+    const alice = await register("sync_partial_alice");
+    const bob = await register("sync_partial_bob");
+    async function savedChat(owner: Identity): Promise<string> {
+      const response = await app!.inject({
+        method: "POST", url: "/v1/chats", headers: auth(owner),
+        payload: { kind: "direct", userId: owner.id }
+      });
+      expect(response.statusCode).toBe(201);
+      return response.json().chat.id;
+    }
+    async function send(owner: Identity, chatId: string, body: string): Promise<string> {
+      const response = await app!.inject({
+        method: "POST", url: `/v1/chats/${chatId}/messages`, headers: auth(owner),
+        payload: { body, clientNonce: randomUUID() }
+      });
+      expect(response.statusCode).toBe(201);
+      return response.json().message.id;
+    }
+
+    const chat = await savedChat(alice);
+    const privateChat = await savedChat(bob);
+    const start = await snapshot(alice);
+    const first = await send(alice, chat, "first");
+    await send(bob, privateChat, "private gap");
+    const second = await send(alice, chat, "second");
+    const interrupted = await connect(address, alice, { resumeCursor: start.boundary.cursor });
+    // Drop the transport after applying one frame, ignoring any buffered tail.
+    const applied = await interrupted.client.waitFor(() => true);
+    expect(applied).toMatchObject({ type: "dispatch", event: { message: { id: first } } });
+    interrupted.client.socket.terminate();
+    await interrupted.client.closed;
+
+    const third = await send(alice, chat, "third");
+    await send(bob, privateChat, "private head");
+    const head = await snapshot(alice);
+    const recovered = new Map<string, string>([[first, applied.event.message.body]]);
+    // A lost local cursor write can cause the first frame to be sent again.
+    for (const [cursor, sequenceAtResume, expected] of [
+      [start.boundary.cursor, start.boundary.sequence, [first, second, third]],
+      [applied.cursor, applied.sequence, [second, third]]
+    ] as const) {
+      const { client, ready } = await connect(address, alice, { resumeCursor: cursor });
+      expect(ready).toMatchObject({
+        resumed: true, sequence: sequenceAtResume, headSequence: head.boundary.sequence
+      });
+      let sequence = ready.sequence;
+      for (const id of expected) {
+        const frame = await client.waitFor(() => true);
+        expect(frame).toMatchObject({ type: "dispatch", event: { type: "message.created", message: { id } } });
+        expect(frame.sequence).toBeGreaterThan(sequence);
+        if (id === second) expect(frame.sequence).toBeGreaterThan(applied.sequence + 1);
+        sequence = frame.sequence;
+        recovered.set(id, frame.event.message.body);
+      }
+      const checkpoint = await client.waitFor(() => true);
+      expect(checkpoint).toMatchObject({ type: "sync.checkpoint", sequence: head.boundary.sequence });
+      expect(checkpoint.sequence).toBeGreaterThan(sequence);
+      client.socket.close();
+      await client.closed;
+      expect(client.messages).toEqual([]);
+    }
+    const history = await app.inject({
+      method: "GET", url: `/v1/chats/${chat}/messages`, headers: auth(alice)
+    });
+    expect(history.statusCode).toBe(200);
+    expect(history.json().items).toHaveLength(3);
+    for (const message of history.json().items) expect(recovered.get(message.id)).toBe(message.body);
+  });
+
   it("replays profile projection invalidation only to exact v2 accounts and skips v1", async () => {
     app = await buildApp({ config: testConfig(), logger: false });
     const address = await app.listen({ host: "127.0.0.1", port: 0 });

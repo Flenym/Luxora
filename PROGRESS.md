@@ -32,6 +32,10 @@ Use ROADMAP.md and TODO.md as canonical requirements. These are suggested bounde
 - Do not claim completion based on green historical tests, disabled controls or simulated providers. Never commit secrets; do not deploy production without explicit authorization.
 
 ## Session log
+### 2026-12-17 — P0-02 · V2 replay
+- Added a real WebSocket disconnect after applying one dispatch. Replayed both stale and persisted cursors across another account's events and checked ordered IDs, resume position, private trailing gap, checkpoint and HTTP history. Existing tests also cover revoked sessions and authorization changes. This exercises interrupted client application, not packet loss emulation.
+- After the API edits on Node 22.23.2, `npm --prefix services/api run typecheck`, `npm --prefix services/api run build` and `npm --prefix services/api test -- search sync-reconciliation authorization-matrix` passed (29 tests in four files). Full 759-test result below is the original baseline.
+
 ### 2026-12-17 — P0-06 · local preview only
 - Ran `bash infra/operations/test-backup-restore.sh` from a Git archive in disposable Alpine 3.24.3 with bash, sqlite, coreutils, findutils and full lsof 4.99.6. BusyBox lsof was incompatible. With full lsof the new open-reader test reproduced an unsafe success when WAL/SHM were absent. Fixed the pipeline status handling. Drill passed including reader rejection, integrity of nine files, byte comparison, overwrite, symlink and tamper rejection. Production restore, migration and rollback remain open.
 
