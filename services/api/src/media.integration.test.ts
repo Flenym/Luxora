@@ -556,18 +556,51 @@ describe("resumable media uploads", () => {
     const headers = { authorization: `Bearer ${alice.accessToken}` };
     const completed = await app.inject({ method: "POST", url: `/v1/uploads/${id}/complete`, headers });
     expect(completed.statusCode, completed.body).toBe(status);
-    if (status !== 200) return;
+    if (status !== 200) {
+      const failed = await app.inject({ method: "GET", url: `/v1/uploads/${id}`, headers });
+      expect(failed.json().upload).toMatchObject({
+        status: "failed", failureCode: "MIME_VALIDATION_FAILED", attachment: null
+      });
+      await expect(readFile(join(root, "uploads", id, "0.part"))).rejects.toMatchObject({ code: "ENOENT" });
+      return;
+    }
     const attachment = completed.json().upload.attachment;
     expect(attachment).toMatchObject({ kind, mimeType, metadataTrust: "client_declared" });
     const downloaded = await app.inject({ method: "GET", url: attachment.downloadPath, headers });
     expect(downloaded.statusCode).toBe(200);
     expect(downloaded.rawPayload.equals(bytes)).toBe(true);
     const outsider = await register("recording_outsider");
+    const recipient = await register("recording_recipient");
+    await establishAcceptedRelationship(app, alice, recipient);
+    const direct = await app.inject({
+      method: "POST", url: "/v1/chats", headers,
+      payload: { kind: "direct", userId: recipient.id }
+    });
+    const chatId = direct.json().chat.id;
+    const recipientHeaders = { authorization: `Bearer ${recipient.accessToken}` };
+    const read = () => app!.inject({ method: "GET", url: attachment.downloadPath, headers: recipientHeaders });
+    expect((await read()).statusCode).toBe(404);
+    // The iPhone encoder omits both body and kind when sending a recording alone.
+    const payload = { attachmentIds: [attachment.id], clientNonce: randomUUID() };
+    const send = () => app!.inject({ method: "POST", url: `/v1/chats/${chatId}/messages`, headers, payload });
+    const sent = await send();
+    expect(sent.statusCode, sent.body).toBe(201);
+    const message = sent.json().message;
+    expect(message).toMatchObject({
+      kind: "media", body: null, attachments: [{ id: attachment.id, kind, mimeType }]
+    });
+    expect((await send()).json().message.id).toBe(message.id);
+    const received = await read();
+    expect(received.statusCode).toBe(200);
+    expect(received.rawPayload.equals(bytes)).toBe(true);
     const denied = await app.inject({
       method: "GET", url: attachment.downloadPath,
       headers: { authorization: `Bearer ${outsider.accessToken}` }
     });
     expect(denied.statusCode).toBe(404);
+    const deleted = await app.inject({ method: "DELETE", url: `/v1/messages/${message.id}`, headers });
+    expect(deleted.statusCode).toBe(200);
+    expect((await read()).statusCode).toBe(404);
   });
 
   it("bounds voice-note duration and waveform shape without touching the transport", async () => {
