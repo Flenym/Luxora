@@ -21,6 +21,47 @@ The pinned components are:
 - image index digests recorded in `docker-compose.calls.yml` for reproducible
   multi-architecture resolution.
 
+## Browser media verification
+
+Build the API and web app and install tools/web-e2e as in node.yml.
+On Windows with Docker Desktop, PowerShell 7 and Chrome, use a dedicated
+checkout with the default Compose project and ports available. The initializer
+creates ignored random local keys and refuses to overwrite an existing file.
+Skip initialization when reusing the matching local harness.
+
+```powershell
+node tools/web-e2e/init-calls.mjs
+docker compose --env-file data/qa/media-local.env -f docker-compose.calls.yml up -d --wait --wait-timeout 90
+docker compose --env-file data/qa/media-local.env -f docker-compose.calls.yml cp tls:/data/caddy/pki/authorities/local/root.crt "$env:TEMP/luxora-livekit-local.crt"
+$env:NODE_EXTRA_CA_CERTS="$env:TEMP/luxora-livekit-local.crt"
+npm --prefix tools/web-e2e run test:calls
+```
+
+Set the certificate variable only in the test shell. The test starts its own
+API on 8080 and Vite on 4176, creates two synthetic accounts and uses Chrome
+test devices with real WebRTC tracks. It checks playback, video frames,
+signed webhook state, mute controls and hangup, then closes the clients
+and ephemeral API. Screenshots are under tools/web-e2e/artifacts/calls.
+Windows uses host.docker.internal for webhook delivery. The GitHub Linux
+runner uses the isolated Docker bridge gateway 172.31.80.1. No public webhook,
+system trust changes or provider keys are needed. To stop the local harness
+after testing, use the same Compose command with `down` instead of `up`.
+
+## Separate iPhone preview on Windows
+
+Use `pwsh -NoProfile -File scripts/start-iphone-preview.ps1` after building
+the API. The launcher uses 127.0.0.1:2222, per-user DPAPI keys and separate
+state under %LOCALAPPDATA%/Luxora/iphone-preview. Keep the keys with the data.
+It refuses to replace a listener. No shared development OTP or admin token
+is provisioned. The launcher prints the child PID for shutdown.
+
+The optional `-WithMedia` needs the local relay above and an ignored
+`data/media.env` with LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET
+for a managed LiveKit project. iOS negotiates ICE with LiveKit. The auxiliary
+loopback relay cannot serve external devices. Verify external HTTPS, WSS,
+provider ICE and signed webhook delivery separately before remote testing.
+The launcher does not publish ports or start CloudPub. See ADR-0003.
+
 ## Validate configuration
 
 ```bash
