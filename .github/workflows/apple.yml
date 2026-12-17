@@ -13,17 +13,22 @@ on:
       - "logo.png"
       - ".github/workflows/apple.yml"
   workflow_dispatch:
+    inputs:
+      intel:
+        description: Use a macOS 26 Intel runner when arm64 capacity is unavailable
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: apple-${{ github.event.pull_request.number || github.ref }}
+  group: apple-${{ github.event.pull_request.number || github.ref }}-${{ inputs.intel && 'intel' || 'arm64' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   swift-package:
-    runs-on: macos-26
+    runs-on: ${{ inputs.intel && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,7 +42,7 @@ jobs:
         run: swift test --package-path apps/apple
 
   ios-compile:
-    runs-on: macos-26
+    runs-on: ${{ inputs.intel && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,7 +90,7 @@ jobs:
     # session-loader surfaces against an unreachable loopback API URL. No live
     # server is required, so the job stays deterministic; the opt-in live-device
     # suites (LUXORA_LIVE_*) are not selected here.
-    runs-on: macos-26
+    runs-on: ${{ inputs.intel && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
