@@ -27,6 +27,7 @@ final class CallsStoreTests: XCTestCase {
         state: CallStateValue,
         creator: UUID,
         myStatus: String,
+        kind: String = "one_to_one",
         mediaMode: String = "audio",
         revision: Int = 1,
         endReason: String? = nil,
@@ -38,7 +39,7 @@ final class CallsStoreTests: XCTestCase {
         APICall(
             callId: callID,
             chatId: chatID,
-            kind: "one_to_one",
+            kind: kind,
             mediaMode: mediaMode,
             state: state,
             revision: revision,
@@ -119,6 +120,30 @@ final class CallsStoreTests: XCTestCase {
 
         XCTAssertNil(store.incomingCall)
         XCTAssertNil(store.activeCall)
+    }
+
+    func testGroupHostIsDistinctFromDirectCallerAndOrdinaryParticipant() {
+        let store = makeStore()
+        store.apply(call(state: .active, creator: me, myStatus: "accepted"))
+        XCTAssertFalse(store.isGroupHost)
+        store.apply(call(state: .active, creator: me, myStatus: "accepted", kind: "group", revision: 2))
+        XCTAssertTrue(store.isGroupHost)
+        let guest = makeStore()
+        guest.apply(call(state: .active, creator: peer, myStatus: "active", kind: "group"))
+        XCTAssertFalse(guest.isGroupHost)
+    }
+
+    func testGroupKeepsRunningForOthersAfterLocalDeparture() {
+        for status in ["left", "declined", "kicked", "revoked"] {
+            let store = makeStore()
+            let live = call(state: .active, creator: peer, myStatus: "active", kind: "group")
+            store.apply(live)
+            XCTAssertNotNil(store.presentedCall)
+            store.apply(call(state: .active, creator: peer, myStatus: status, kind: "group", revision: 2))
+            store.apply(live)
+            XCTAssertNil(store.presentedCall)
+            XCTAssertTrue(store.canStartCall)
+        }
     }
 
     func testHangupConflictRequiresANewerLiveSnapshot() {

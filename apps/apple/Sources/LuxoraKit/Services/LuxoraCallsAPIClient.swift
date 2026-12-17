@@ -135,11 +135,11 @@ extension LuxoraAPIClient {
         )
     }
 
-    func hangupCall(callID: UUID, expectedRevision: Int, token: String) async throws -> APICall {
+    func hangupCall(callID: UUID, expectedRevision: Int, forEveryone: Bool, token: String) async throws -> APICall {
         try await callAction(
             callID: callID,
             action: "hangup",
-            body: CallHangupBody(expectedRevision: expectedRevision, scope: "self"),
+            body: CallHangupBody(expectedRevision: expectedRevision, scope: forEveryone ? "everyone" : "self"),
             token: token
         )
     }

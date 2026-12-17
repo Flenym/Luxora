@@ -466,8 +466,14 @@ final class CallsStore {
     @ObservationIgnored private var hangingUp = false
     @ObservationIgnored private var endedCalls: [UUID] = []
 
-    func hangUp() async {
-        guard let call = activeCall, !hangingUp else { return }
+    var isGroupHost: Bool {
+        guard let call = activeCall, call.kind == "group" else { return false }
+        return call.participants.contains { $0.memberId == accountID && $0.role == "host" }
+    }
+
+    func hangUp(callID: UUID, forEveryone: Bool = false) async {
+        guard let call = activeCall, call.callId == callID, !hangingUp,
+              forEveryone == isGroupHost else { return }
         hangingUp = true
         defer { hangingUp = false }
         // A failed request or a late webhook must never restart local capture.
@@ -476,13 +482,13 @@ final class CallsStore {
         Task { await session?.stop() }
         await transition(call) { [api] token in
             do {
-                return try await api.hangupCall(callID: call.callId, expectedRevision: call.revision, token: token)
+                return try await api.hangupCall(callID: call.callId, expectedRevision: call.revision, forEveryone: forEveryone, token: token)
             } catch LuxoraAPIError.server(status: 409, code: _, message: _) {
                 let latest = try await api.getCall(callID: call.callId, token: token)
                 guard latest.callId == call.callId else { throw LuxoraAPIError.invalidResponse }
                 if latest.state == .ended || latest.state == .ending { return latest }
                 guard Self.canRetryHangup(call, latest: latest) else { throw LuxoraAPIError.invalidResponse }
-                return try await api.hangupCall(callID: call.callId, expectedRevision: latest.revision, token: token)
+                return try await api.hangupCall(callID: call.callId, expectedRevision: latest.revision, forEveryone: forEveryone, token: token)
             }
         }
     }
@@ -497,12 +503,13 @@ final class CallsStore {
     func apply(_ call: APICall) {
         guard !endedCalls.contains(call.callId) else { return }
         if let current = activeCall, current.callId == call.callId, current.revision > call.revision { return }
-        if call.state == .ended {
+        let mine = call.participants.first { $0.memberId == accountID }
+        let removed = mine.map { ["left", "declined", "kicked", "revoked"].contains($0.status) } ?? true
+        if call.state == .ended || removed {
             endedCalls.append(call.callId)
             if endedCalls.count > 128 { endedCalls.removeFirst() }
         }
-        let mine = call.participants.first { $0.memberId == accountID }
-        let isLive = Self.liveStates.contains(call.state)
+        let isLive = !removed && Self.liveStates.contains(call.state)
         // Was this call already visible as live in this store? Captured before
         // mutation so a terminal transition can trigger an honest history
         // re-read for the chat.

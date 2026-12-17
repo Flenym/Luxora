@@ -12,6 +12,7 @@ import SwiftUI
 struct CallBanner: View {
     let store: CallsStore
     let title: String
+    @State private var confirmGroupEnd = false
 
     var body: some View {
         if let incoming = store.incomingCall {
@@ -55,11 +56,18 @@ struct CallBanner: View {
                         .accessibilityIdentifier("call-media-status")
                 }
                 Spacer()
-                Button("Завершить", role: .destructive) {
-                    Task { await store.hangUp() }
+                Button(store.isGroupHost ? "Завершить для всех" : "Завершить", role: .destructive) {
+                    if store.isGroupHost { confirmGroupEnd = true }
+                    else { Task { await store.hangUp(callID: active.callId) } }
                 }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("call-hangup")
+                .confirmationDialog("Завершить групповой звонок?", isPresented: $confirmGroupEnd, titleVisibility: .visible) {
+                    Button("Завершить для всех", role: .destructive) {
+                        Task { await store.hangUp(callID: active.callId, forEveryone: true) }
+                    }
+                    Button("Отмена", role: .cancel) {}
+                }
             }
             .padding()
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))

@@ -466,6 +466,7 @@ extension View {
 }
 
 struct PhoneActiveCallView: View {
+    @State private var confirmGroupEnd = false
     let callsStore: CallsStore
     let callID: UUID
     let conversation: Conversation?
@@ -602,12 +603,21 @@ struct PhoneActiveCallView: View {
             )
             control(
                 symbol: "phone.down.fill",
-                title: "Завершить",
+                title: callsStore.isGroupHost ? "Завершить для всех" : "Завершить",
                 identifier: "call-hangup",
                 isEnabled: true,
                 tint: Color.red.opacity(0.85),
-                action: { Task { await callsStore.hangUp() } }
+                action: {
+                    if callsStore.isGroupHost { confirmGroupEnd = true }
+                    else { Task { await callsStore.hangUp(callID: callID) } }
+                }
             )
+            .confirmationDialog("Завершить групповой звонок?", isPresented: $confirmGroupEnd, titleVisibility: .visible) {
+                Button("Завершить для всех", role: .destructive) {
+                    Task { await callsStore.hangUp(callID: callID, forEveryone: true) }
+                }
+                Button("Отмена", role: .cancel) {}
+            }
         }
     }
 
