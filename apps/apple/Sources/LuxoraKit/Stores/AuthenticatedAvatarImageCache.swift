@@ -34,6 +34,7 @@ public actor AuthenticatedAvatarImageCache {
     }
 
     public func data(for path: String) async throws -> Data {
+        try Task.checkCancellation()
         guard let namespace else { throw AuthenticatedAvatarCacheError.notConfigured }
         let key = Self.cacheKey(namespace: namespace, path: path)
         if let value = cached[key] {
@@ -41,7 +42,13 @@ public actor AuthenticatedAvatarImageCache {
             return value
         }
         if let operation = operations[key] {
-            return try await operation.value
+            let operationGeneration = generation
+            let value = try await operation.value
+            try Task.checkCancellation()
+            guard generation == operationGeneration, !operation.isCancelled else {
+                throw CancellationError()
+            }
+            return value
         }
         guard let loader else { throw AuthenticatedAvatarCacheError.notConfigured }
 
@@ -55,9 +62,10 @@ public actor AuthenticatedAvatarImageCache {
             }
             operations[key] = nil
             insert(value, for: key)
+            try Task.checkCancellation()
             return value
         } catch {
-            if generation == operationGeneration {
+            if generation == operationGeneration, operations[key] == operation {
                 operations[key] = nil
             }
             throw error

@@ -3,6 +3,24 @@ import Foundation
 import XCTest
 
 final class AuthenticatedAvatarImageCacheTests: XCTestCase {
+    func testCancelledVoiceReaderDoesNotReceiveBytesOrCancelAnotherReader() async throws {
+        let cache = AuthenticatedAvatarImageCache()
+        let suspended = SuspendedAvatarImageLoader()
+        let path = Self.avatarPath
+        await cache.configure(namespace: Self.firstNamespace) { try await suspended.load($0) }
+        let first = Task { try await cache.data(for: path) }
+        await suspended.waitUntilStarted()
+        first.cancel()
+        let second = Task { try await cache.data(for: path) }
+        await suspended.release(Data([2, 3]))
+        do {
+            _ = try await first.value
+            XCTFail("Cancelled playback must not receive bytes")
+        } catch is CancellationError {}
+        let data = try await second.value
+        XCTAssertEqual(data, Data([2, 3]))
+    }
+
     func testConcurrentRequestsCoalesceAndLaterReadUsesMemoryCache() async throws {
         let cache = AuthenticatedAvatarImageCache()
         let probe = AvatarImageLoaderProbe(data: Data([1, 2, 3, 4]))
