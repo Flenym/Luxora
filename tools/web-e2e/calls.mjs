@@ -26,6 +26,7 @@ const secrets = generateDevSecrets();
 const password = randomBytes(24).toString("base64url");
 const dir = await mkdtemp(join(tmpdir(), "luxora-call-test-"));
 let browser, server, app;
+let grantRequests = 0;
 
 async function post(path, body, token) {
   const response = await fetch(api + path, {
@@ -38,6 +39,23 @@ async function post(path, body, token) {
 
 async function open(account, chat) {
   const page = await (await browser.createBrowserContext()).newPage();
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.endsWith("/join-grant")) grantRequests++;
+  });
+  // Observe real capture and release, including attempts before acceptance.
+  await page.evaluateOnNewDocument(() => {
+    const devices = navigator.mediaDevices;
+    if (!devices) return;
+    const capture = devices.getUserMedia.bind(devices);
+    window.captureAttempts = 0;
+    window.capturedTracks = [];
+    devices.getUserMedia = async constraints => {
+      window.captureAttempts++;
+      const stream = await capture(constraints);
+      window.capturedTracks.push(...stream.getTracks());
+      return stream;
+    };
+  });
   page.on("response", response => {
     const path = new URL(response.url()).pathname;
     if (path.startsWith("/v1/calls") && response.request().method() === "POST") {
@@ -95,6 +113,14 @@ try {
   const { chat } = await post("/v1/message-requests/" + request.id + "/accept", {}, b.tokens.accessToken);
   const pages = await Promise.all([open(a, chat.id), open(b, chat.id)]);
   const [caller, receiver] = pages;
+  await caller.click('[data-testid="call-video"]');
+  await receiver.waitForSelector('[data-testid="call-decline"]');
+  await receiver.click('[data-testid="call-decline"]');
+  await caller.waitForSelector('[data-testid="call-overlay"]', { hidden: true });
+  await receiver.waitForSelector('[data-testid="call-incoming-banner"]', { hidden: true });
+  assert.equal(grantRequests, 0);
+  for (const page of pages) assert.equal(await page.evaluate(() => window.captureAttempts), 0);
+  console.log("PASS declined video without grants or device access");
   for (const mode of ["audio", "video"]) {
     console.log("Starting", mode);
     await caller.click('[data-testid="call-' + mode + '"]');
@@ -127,6 +153,10 @@ try {
     await Promise.all(pages.map(async (p, index) => {
       try {
         await p.waitForSelector('[data-testid="call-overlay"]', { hidden: true, timeout: 12000 });
+        await p.waitForFunction(mode =>
+          window.capturedTracks.some(track => track.kind === mode) &&
+          window.capturedTracks.every(track => track.readyState === "ended"),
+        { timeout: 10000 }, mode);
       } catch (error) {
         await p.screenshot({ path: join(output, mode + "-stuck-" + index + ".png") });
         throw error;

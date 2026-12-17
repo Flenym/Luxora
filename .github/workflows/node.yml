@@ -10,6 +10,9 @@ on:
       - "apps/web/**"
       - "apps/desktop/**"
       - "tools/web-e2e/**"
+      - "docker-compose.calls.yml"
+      - "tools/coturn/**"
+      - "infra/calls/Caddyfile"
       - "Makefile"
       - ".github/workflows/node.yml"
   push:
@@ -22,6 +25,9 @@ on:
       - "apps/web/**"
       - "apps/desktop/**"
       - "tools/web-e2e/**"
+      - "docker-compose.calls.yml"
+      - "tools/coturn/**"
+      - "infra/calls/Caddyfile"
       - "Makefile"
       - ".github/workflows/node.yml"
   workflow_dispatch:
