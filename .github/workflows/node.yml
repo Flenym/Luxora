@@ -145,6 +145,15 @@ jobs:
         run: npm --prefix tools/web-e2e ci --no-audit --no-fund
       - name: Run web messenger browser E2E + accessibility audit (axe)
         run: npm --prefix tools/web-e2e test
+      - name: Verify two-way audio and video through LiveKit
+        run: |
+          set -euo pipefail
+          node tools/web-e2e/init-calls.mjs
+          compose=(docker compose --env-file data/qa/media-local.env -f docker-compose.calls.yml)
+          trap '"${compose[@]}" down -v' EXIT
+          "${compose[@]}" up -d --wait --wait-timeout 90
+          "${compose[@]}" cp tls:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/calls.crt"
+          NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/calls.crt" npm --prefix tools/web-e2e run test:calls
       - name: Upload web E2E and accessibility artifacts on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

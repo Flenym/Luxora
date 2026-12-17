@@ -14,7 +14,9 @@ import { loadConfig } from "../../services/api/dist/config.js";
 import { findChromeExecutable, generateDevSecrets, REPO_ROOT, TOOL_ROOT } from "./lib/environment.mjs";
 
 const origin = "http://127.0.0.1:4176";
-const api = "http://127.0.0.1:8080";
+// On Linux CI the SFU reaches the disposable API via its private Docker bridge.
+const host = process.env.GITHUB_ACTIONS === "true" ? "172.31.80.1" : "127.0.0.1";
+const api = "http://" + host + ":8080";
 const output = join(TOOL_ROOT, "artifacts", "calls");
 const webRoot = join(REPO_ROOT, "apps/web");
 const { preview } = await import(pathToFileURL(createRequire(join(webRoot, "package.json")).resolve("vite")));
@@ -57,7 +59,7 @@ async function open(account, chat) {
 try {
   await mkdir(output, { recursive: true });
   app = await buildApp({ logger: false, config: loadConfig({
-    NODE_ENV: "production", HOST: "127.0.0.1", PORT: "8080", CORS_ORIGINS: origin,
+    NODE_ENV: "production", HOST: host, PORT: "8080", CORS_ORIGINS: origin,
     DATABASE_PATH: join(dir, "calls.db"), STORAGE_LOCAL_PATH: join(dir, "blobs"),
     UPLOAD_STAGING_PATH: join(dir, "uploads"), JWT_SECRET: secrets.jwtSecret,
     DATA_ENCRYPTION_KEYS: secrets.dataEncryptionKeys, ACTIVE_DATA_ENCRYPTION_KEY_ID: "main",
@@ -65,7 +67,7 @@ try {
     CALLS_LIVEKIT_API_SECRET: env.LIVEKIT_API_SECRET, CALLS_TURN_SHARED_SECRET: env.TURN_SHARED_SECRET,
     CALLS_TURN_URLS: "turn:127.0.0.1:3478?transport=udp"
   }) });
-  await app.listen({ host: "127.0.0.1", port: 8080 });
+  await app.listen({ host, port: 8080 });
   server = await preview({ root: webRoot, configFile: false, preview: {
     host: "127.0.0.1", port: 4176, strictPort: true,
     proxy: { "/v1": { target: api }, "/v2": { target: api, ws: true } }
