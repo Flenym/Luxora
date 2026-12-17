@@ -1,5 +1,12 @@
 # Luxora Testing Strategy
 
+After the API build, `node scripts/qa-api-disposable.mjs` runs the live HTTP
+and WebSocket smoke suite against a fresh loopback port and database. It
+provisions temporary keys for the admin and log checks, then closes the app
+and removes the temporary directory. It never uses the iPhone preview.
+The smoke suite checks the calls-disabled path. The browser harness below
+checks the configured SFU separately.
+
 See [the calls harness](infra/calls/README.md) for the Docker and Chrome checks.
 Run `gh workflow run apple.yml --ref <branch>` and `gh workflow run apple-ipa.yml --ref <branch>`
 for Apple tests and the unsigned device archive. If macOS arm64 workers are

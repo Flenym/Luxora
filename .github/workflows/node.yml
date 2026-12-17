@@ -7,6 +7,7 @@ on:
       - "packages/passkey-domain/**"
       - "packages/call-control/**"
       - "services/api/**"
+      - "scripts/qa-api-*.mjs"
       - "apps/web/**"
       - "apps/desktop/**"
       - "tools/web-e2e/**"
@@ -22,6 +23,7 @@ on:
       - "packages/passkey-domain/**"
       - "packages/call-control/**"
       - "services/api/**"
+      - "scripts/qa-api-*.mjs"
       - "apps/web/**"
       - "apps/desktop/**"
       - "tools/web-e2e/**"
@@ -83,6 +85,8 @@ jobs:
           npm --prefix services/api run typecheck
           npm --prefix services/api test
           npm --prefix services/api run build
+      - name: Exercise the built API with disposable credentials and real loopback clients
+        run: node scripts/qa-api-disposable.mjs
       - name: Install, build and test Web
         run: |
           npm --prefix apps/web ci --no-audit --no-fund
