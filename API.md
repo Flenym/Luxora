@@ -264,7 +264,7 @@ there is no configured APNs sender or delivery claim yet.
 | Method/path | Result |
 | --- | --- |
 | `GET /v1/push/registrations/current` | `{registration}` for the current session, or `null`; the projection never includes the device token |
-| `PUT /v1/push/registrations/current` | Upsert strict `{platform:"apns",environment:"development"|"production",token}`; the topic is server-fixed to `app.luxora.mobile` |
+| `PUT /v1/push/registrations/current` | Upsert strict `{platform:"apns",environment:"development"|"production",token}` for the fixed topic `app.luxora.mobile`. Revocation before the write returns `401 UNAUTHENTICATED` and leaves any prior owner unchanged. |
 | `DELETE /v1/push/registrations/current` | Idempotent `204`; revokes only the current session registration |
 | `GET /v1/notifications/settings` | Account defaults/current message, request, mention, sound, badge and preview policy |
 | `PATCH /v1/notifications/settings` | Strict non-empty partial settings update; preview is `hidden`, `sender`, or explicit `full` |

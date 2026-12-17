@@ -58,7 +58,7 @@ import {
   DurableRealtimeEventSchema,
   IdSchema
 } from "@luxora/protocol";
-import { badRequest, conflict, serviceUnavailable } from "../errors.js";
+import { badRequest, conflict, serviceUnavailable, unauthenticated } from "../errors.js";
 import { readThumbnailInfo, thumbnailPathFor } from "../domain/attachment-thumbnail.js";
 import type {
   AttachMessageTranscript,
@@ -7834,6 +7834,11 @@ export class SqliteStore implements Store {
       const updatedAt = existing === undefined
         ? input.at
         : latestTimestamp(existing.updated_at, input.at);
+      // Recheck after acquiring the writer lock. Session revocation may have
+      // committed after the HTTP guard and before this transfer (ADR-0004).
+      if (!this.isSessionActive(input.sessionId, input.userId, updatedAt)) {
+        throw unauthenticated();
+      }
       const ciphertext = this.contentCipher.encrypt(
         input.token,
         `push-token:${id}:${input.userId}:${input.sessionId}:${input.environment}:${input.topic}`

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LuxoraApp } from "./app.js";
 import { buildApp } from "./app.js";
 import { testConfig } from "./test-helpers.js";
@@ -177,6 +177,33 @@ describe("session-bound encrypted APNs registrations and notification preference
     expect(aliceCurrent.json()).toEqual({ registration: null });
     expect(bobCurrent.json().registration.id).toBe(bobRegistered.json().registration.id);
     expect(JSON.stringify(bobCurrent.json())).not.toContain(token);
+  });
+
+  it("rejects a token transfer when revocation wins after HTTP authentication", async () => {
+    await fixture();
+    const owner = await register("push_race_owner");
+    const next = await register("push_race_next");
+    const token = "ca".repeat(32);
+    const registered = await putToken(owner, token);
+    expect(registered.statusCode).toBe(200);
+    const store = app!.luxora.store;
+    const write = store.upsertPushRegistration.bind(store);
+    const delayed = vi.spyOn(store, "upsertPushRegistration").mockImplementationOnce(input => {
+      store.revokeSession(next.sessionId, input.at);
+      return write(input);
+    });
+    try {
+      const response = await putToken(next, token);
+      expect(delayed).toHaveBeenCalledOnce();
+      expect(response.statusCode).toBe(401);
+      expect(response.json().error.code).toBe("UNAUTHENTICATED");
+      expect(response.body).not.toContain(token);
+      expect(store.findCurrentPushRegistration(next.id, next.sessionId)).toBeNull();
+      expect(store.findCurrentPushRegistration(owner.id, owner.sessionId)?.id)
+        .toBe(registered.json().registration.id);
+    } finally {
+      delayed.mockRestore();
+    }
   });
 
   it("revokes a registration in the same commit as remote device-session revocation", async () => {
