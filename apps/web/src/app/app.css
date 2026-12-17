@@ -2088,6 +2088,8 @@
 }
 
 .call-card {
+  max-height: 92dvh;
+  overflow: auto;
   width: min(420px, 100%);
   padding: 22px;
   border-radius: 26px;
@@ -2096,6 +2098,15 @@
   box-shadow: var(--lux-shadow);
   text-align: center;
   animation: lux-pop 0.22s var(--lux-ease);
+}
+
+.call-remote-track:not([hidden]) {
+  display: block;
+  width: 100%;
+  max-height: 38dvh;
+  margin: 12px auto;
+  border-radius: 18px;
+  background: #07070d;
 }
 
 .call-card__head {

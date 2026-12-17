@@ -326,6 +326,8 @@ export type TypingEntry = { userId: Id; displayName: string; expiresAt: number }
 export type CallMediaState = "unavailable" | "connecting" | "connected" | "failed";
 
 export type CallState = {
+  /** Live browser tracks are scoped to this call and never persisted. */
+  tracks?: MediaStreamTrack[];
   active: Call | null;
   incoming: Call | null;
   media: CallMediaState;

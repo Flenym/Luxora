@@ -16,6 +16,8 @@ import type { JoinGrant } from "./api";
 export interface CallMediaConnectInput {
   grant: JoinGrant;
   mediaMode: MediaMode;
+  signal: AbortSignal;
+  onTracks(tracks: MediaStreamTrack[]): void;
   onStateChange(state: CallMediaState, error?: string): void;
 }
 
@@ -56,21 +58,43 @@ export class LiveKitCallMediaAdapter implements CallMediaAdapter {
   async connect(input: CallMediaConnectInput): Promise<CallMediaConnection> {
     input.onStateChange("connecting");
     let room: import("livekit-client").Room | null = null;
+    const stop = () => { void room?.disconnect().catch(() => undefined); };
     try {
       const livekit = await import("livekit-client");
-      room = new livekit.Room();
-      await room.connect(input.grant.serverUrl, input.grant.token);
-      await room.localParticipant.setMicrophoneEnabled(true);
-      if (input.mediaMode === "video") {
-        await room.localParticipant.setCameraEnabled(true);
-      }
-      room.on(livekit.RoomEvent.Disconnected, () => {
-        input.onStateChange("failed", "The call media connection ended");
+      input.signal.throwIfAborted();
+      const activeRoom = new livekit.Room();
+      room = activeRoom;
+      const tracks = new Set<MediaStreamTrack>();
+      const publish = () => {
+        if (!input.signal.aborted) input.onTracks([...tracks]);
+      };
+      activeRoom.on(livekit.RoomEvent.TrackSubscribed, (track) => {
+        if (track.kind === livekit.Track.Kind.Video && input.mediaMode !== "video") return;
+        tracks.add(track.mediaStreamTrack);
+        publish();
       });
+      activeRoom.on(livekit.RoomEvent.TrackUnsubscribed, (track) => {
+        tracks.delete(track.mediaStreamTrack);
+        publish();
+      });
+      activeRoom.on(livekit.RoomEvent.Disconnected, () => {
+        tracks.clear();
+        publish();
+        if (!input.signal.aborted) input.onStateChange("failed", "The call media connection ended");
+      });
+      input.signal.addEventListener("abort", stop, { once: true });
+      await activeRoom.connect(input.grant.serverUrl, input.grant.token);
+      input.signal.throwIfAborted();
+      await activeRoom.localParticipant.setMicrophoneEnabled(true);
+      input.signal.throwIfAborted();
+      if (input.mediaMode === "video") {
+        await activeRoom.localParticipant.setCameraEnabled(true);
+        input.signal.throwIfAborted();
+      }
       input.onStateChange("connected");
-      const activeRoom = room;
       return {
         async disconnect() {
+          input.signal.removeEventListener("abort", stop);
           await activeRoom.disconnect();
         },
         async setMuted(muted: boolean) {
@@ -78,6 +102,7 @@ export class LiveKitCallMediaAdapter implements CallMediaAdapter {
         }
       };
     } catch (error) {
+      input.signal.removeEventListener("abort", stop);
       if (room !== null) {
         try {
           await room.disconnect();

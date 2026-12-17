@@ -203,7 +203,8 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
   const apiRef = useRef<LuxoraApiClient | null>(null);
   const realtimeRef = useRef<RealtimeClient | null>(null);
   const callMediaRef = useRef<CallMediaConnection | null>(null);
-  const mediaConnectInFlightRef = useRef<Id | null>(null);
+  const mediaLifetime = useRef<AbortController | null>(null);
+  const mediaOwner = useRef<Id | null>(null);
   const typingRef = useRef<Map<Id, { lastSentAt: number; stopTimer: ReturnType<typeof setTimeout> | null }>>(new Map());
   const outboxInputsRef = useRef<Map<Id, SendMessageInput>>(new Map());
   const uploadedAttachmentsRef = useRef<Map<Id, Attachment>>(new Map());
@@ -359,19 +360,19 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
   /* -------------------------------------------------------------- calls */
 
   const disconnectCallMedia = useCallback((): void => {
-    const connection = callMediaRef.current;
+    mediaLifetime.current?.abort();
+    mediaLifetime.current = null;
     callMediaRef.current = null;
-    mediaConnectInFlightRef.current = null;
-    if (connection !== null) void connection.disconnect().catch(() => undefined);
-  }, []);
+    mediaOwner.current = null;
+    apply((previous) => ({ ...previous, call: { ...previous.call, tracks: [] } }));
+  }, [apply]);
 
   const connectCallMedia = useCallback(async (call: Call): Promise<void> => {
     const api = apiRef.current;
     if (api === null) return;
     // Idempotent: the realtime state.changed stream and the local accept action
     // can both ask for media; only one connection is ever created per call.
-    if (callMediaRef.current !== null || mediaConnectInFlightRef.current === call.callId) return;
-    mediaConnectInFlightRef.current = call.callId;
+    if (mediaOwner.current !== null) return;
     const capabilities = stateRef.current.capabilities;
     if (capabilities?.features.calls !== true) {
       // Honest: the server does not run a media plane, so it is never "connected".
@@ -381,25 +382,37 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
       }));
       return;
     }
-    apply((previous) => ({ ...previous, call: { ...previous.call, media: "connecting", mediaError: null } }));
+    mediaOwner.current = call.callId;
+    mediaLifetime.current?.abort();
+    const lifetime = new AbortController();
+    mediaLifetime.current = lifetime;
+    apply((previous) => ({ ...previous, call: { ...previous.call, tracks: [], media: "connecting", mediaError: null } }));
     try {
       const grant = await api.issueJoinGrant(
         call.callId,
         call.mediaMode === "video" ? ["microphone", "camera"] : ["microphone"]
       );
+      if (lifetime.signal.aborted) return;
       const adapter = createCallMediaAdapter(true);
       const connection = await adapter.connect({
         grant,
+        signal: lifetime.signal,
+        onTracks: (tracks) => {
+          if (!lifetime.signal.aborted) apply((previous) => ({ ...previous, call: { ...previous.call, tracks } }));
+        },
         mediaMode: call.mediaMode,
         onStateChange: (media, error) => {
+          if (lifetime.signal.aborted) return;
           apply((previous) => ({
             ...previous,
             call: { ...previous.call, media, mediaError: error ?? null }
           }));
         }
       });
+      if (lifetime.signal.aborted) return;
       callMediaRef.current = connection;
     } catch (error) {
+      if (lifetime.signal.aborted) return;
       const normalized = asLuxoraApiError(error);
       apply((previous) => ({
         ...previous,
@@ -411,8 +424,7 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
             : describeError(normalized)
         }
       }));
-    } finally {
-      if (mediaConnectInFlightRef.current === call.callId) mediaConnectInFlightRef.current = null;
+      mediaOwner.current = null;
     }
   }, [apply]);
 
@@ -422,19 +434,24 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
     state: Call["state"];
     revision: number;
   }): Promise<void> => {
+    // The durable reducer can clear the overlay before the REST read finishes.
+    // Tear down the actual room by owner even if the UI is already gone.
+    if (event.state === "ended" && mediaOwner.current === event.callId) disconnectCallMedia();
     const api = apiRef.current;
     if (api === null) return;
     try {
       const call = await api.getCall(event.callId);
+      if (api !== apiRef.current) return;
       const selfId = stateRef.current.user?.id ?? null;
       const mine = call.participants.find((participant) => participant.memberId === selfId);
       const isCreator = call.creatorMemberId === selfId;
       const current = stateRef.current.call;
+      if (current.active?.callId === call.callId && call.revision < current.active.revision) return;
       const isEnded = call.state === "ended" || call.endedAtMs !== null;
       if (isEnded) {
         const wasMine = current.active?.callId === call.callId || current.incoming?.callId === call.callId;
         if (wasMine) {
-          disconnectCallMedia();
+          if (mediaOwner.current === call.callId) disconnectCallMedia();
           apply((previous) => ({
             ...previous,
             call: {
@@ -461,7 +478,7 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
         return;
       }
       if (current.active?.callId === call.callId) {
-        apply((previous) => ({ ...previous, call: { ...previous.call, active: call } }));
+        apply((previous) => applyCallSnapshot(previous, call));
       } else if (current.incoming?.callId === call.callId) {
         apply((previous) => ({ ...previous, call: { ...previous.call, incoming: call } }));
       }
@@ -471,7 +488,9 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
       // participant, once.
       const joinable =
         stateRef.current.capabilities?.features.calls === true &&
+        current.active?.callId === call.callId &&
         mine !== undefined &&
+        ["accepted", "connecting", "active", "reconnecting"].includes(mine.status) &&
         callMediaRef.current === null &&
         (call.state === "connecting" || call.state === "active");
       if (joinable) void connectCallMedia(call);
@@ -1310,7 +1329,15 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
     const selfId = stateRef.current.user?.id ?? null;
     const scope: "self" | "everyone" = active.creatorMemberId === selfId ? "everyone" : "self";
     try {
-      await api.hangupCall(active.callId, active.revision, scope);
+      try {
+        await api.hangupCall(active.callId, active.revision, scope);
+      } catch (error) {
+        if (asLuxoraApiError(error).status !== 409) throw error;
+        const latest = await api.getCall(active.callId);
+        if (latest.state !== "ended" && latest.state !== "ending" && latest.revision > active.revision) {
+          await api.hangupCall(active.callId, latest.revision, scope);
+        } else if (latest.state !== "ended" && latest.state !== "ending") throw error;
+      }
     } catch (error) {
       apply((previous) => setError(previous, describeError(error)));
     } finally {
@@ -1438,7 +1465,8 @@ export function MessengerProvider({ children }: MessengerProviderProps): ReactNo
     return () => {
       realtimeRef.current?.disconnect();
       realtimeRef.current = null;
-      callMediaRef.current?.disconnect().catch(() => undefined);
+      mediaLifetime.current?.abort();
+      mediaOwner.current = null;
       callMediaRef.current = null;
       for (const entry of typingRef.current.values()) {
         if (entry.stopTimer !== null) clearTimeout(entry.stopTimer);

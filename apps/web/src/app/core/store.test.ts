@@ -407,6 +407,7 @@ describe("store — membership and calls", () => {
     }, SELF.id);
     expect(updated.call.active?.state).toBe("connecting");
     expect(updated.call.active?.revision).toBe(3);
+    expect(applyCallSnapshot(updated, { ...call, revision: 2 })).toBe(updated);
 
     const ended = applyCallSnapshot(updated, { ...call, state: "ended", revision: 4, endedAtMs: 9 });
     expect(ended.call.active).toBeNull();

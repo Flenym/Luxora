@@ -311,10 +311,11 @@ const EN = {
     mediaUnavailableNote:
       "Signaling is real, but audio and video media are not connected in this build (the server reports calls: false).",
     mediaFailedNote: (reason: string) => `Media failed: ${reason}`,
-    mediaConnectedNote: "Media is connected through the call media plane.",
+    mediaConnectedNote: "Media connected",
+    resumePlayback: "Play call media",
     mediaConnectingNote: "Media is being connected through the call media plane…",
     mediaCloudPreviewNote:
-      "Media goes through the server call media plane. This is a cloud preview: calls are not end-to-end encrypted and the server can access the media.",
+      "No end-to-end encryption. The server can access call audio and video.",
     mute: "Microphone",
     muteUnavailable: "Microphone control is unavailable: the media layer is not connected in this build.",
     muteToggle: "Turn the microphone off",
@@ -333,7 +334,6 @@ const EN = {
     noticeTitle: "Notice",
     copyDone: "Copied to clipboard",
     callAttempt: "Calls are not connected in this build — the server rejected the media call.",
-    callStarted: "The call started on the signaling layer, but calls are not connected in this build.",
     callError: "Couldn't start the call.",
     requestSent: "Message request sent.",
     signedOut: "Signed out.",
@@ -649,10 +649,11 @@ const RU: Strings = {
     mediaUnavailableNote:
       "Сигнализация настоящая, но аудио и видео не подключены в этой сборке (сервер сообщает calls: false).",
     mediaFailedNote: (reason: string) => `Ошибка медиа: ${reason}`,
-    mediaConnectedNote: "Медиа подключено через медиаплоскость звонка.",
+    mediaConnectedNote: "Медиа подключено",
+    resumePlayback: "Включить воспроизведение",
     mediaConnectingNote: "Подключаем медиа через медиаплоскость звонка…",
     mediaCloudPreviewNote:
-      "Медиа идёт через серверную медиаплоскость. Это cloud preview: звонки не защищены end-to-end шифрованием, и сервер имеет доступ к медиа.",
+      "Без сквозного шифрования. Сервер имеет доступ к звуку и видео звонка.",
     mute: "Микрофон",
     muteUnavailable: "Управление микрофоном недоступно: медиаслой не подключён в этой сборке.",
     muteToggle: "Выключить микрофон",
@@ -671,7 +672,6 @@ const RU: Strings = {
     noticeTitle: "Уведомление",
     copyDone: "Скопировано в буфер обмена",
     callAttempt: "Звонки не подключены в этой сборке — сервер отклонил медиазвонок.",
-    callStarted: "Звонок создан на уровне сигнализации, но звонки не подключены в этой сборке.",
     callError: "Не удалось начать звонок.",
     requestSent: "Запрос на переписку отправлен.",
     signedOut: "Вы вышли из аккаунта.",

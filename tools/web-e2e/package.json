@@ -9,6 +9,7 @@
   },
   "scripts": {
     "test": "node runner.mjs",
+    "test:calls": "node calls.mjs",
     "test:attach": "node runner.mjs --attach",
     "a11y": "node runner.mjs --a11y-only",
     "api-check": "node runner.mjs --api-only-check"

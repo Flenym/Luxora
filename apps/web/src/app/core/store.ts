@@ -510,6 +510,8 @@ export function setCall(state: MessengerState, patch: Partial<MessengerState["ca
 }
 
 export function applyCallSnapshot(state: MessengerState, call: Call): MessengerState {
+  const current = state.call.active?.callId === call.callId ? state.call.active : state.call.incoming;
+  if (current?.callId === call.callId && current.revision > call.revision) return state;
   const isEnded = call.state === "ended" || call.endedAtMs !== null;
   const next = {
     ...state.call,

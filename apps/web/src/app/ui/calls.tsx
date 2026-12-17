@@ -1,13 +1,37 @@
-/** Call surfaces: honest incoming banner and active-call overlay.
- *  Signaling is real; media is never faked. `call.media` and capabilities decide
- *  what is displayed, and the mute control is explicitly unavailable because the
- *  contract exposes no mute action. */
+import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Phone, PhoneOff, Video, X } from "lucide-react";
 import type { Call, Chat } from "../contract";
 import { useMessenger } from "../messenger";
 import { useStrings } from "./copy";
 
 type Notify = (text: string, tone?: "notice" | "error") => void;
+
+function RemoteTrack({ track }: { track: MediaStreamTrack }) {
+  const s = useStrings();
+  const element = useRef<HTMLVideoElement>(null);
+  const [blocked, setBlocked] = useState(false);
+  const video = track.kind === "video";
+  useEffect(() => {
+    const node = element.current;
+    if (!node) return;
+    const stream = new MediaStream([track]);
+    node.srcObject = stream;
+    void node.play().catch(() => { if (node.srcObject === stream) setBlocked(true); });
+    return () => {
+      node.pause();
+      node.srcObject = null;
+    };
+  }, [track]);
+  return (
+    <>
+      <video ref={element} playsInline muted={video} hidden={!video}
+        className="call-remote-track" data-testid={video ? "remote-video" : "remote-audio"} />
+      {blocked && <button className="button button--primary" type="button" onClick={() => {
+        void element.current?.play().then(() => setBlocked(false)).catch(() => setBlocked(true));
+      }}>{s.calls.resumePlayback}</button>}
+    </>
+  );
+}
 
 function callPeerTitle(call: Call, chats: Chat[], fallback: string): string {
   const chat = chats.find((item) => item.id === call.chatId);
@@ -100,6 +124,7 @@ export function ActiveCallOverlay({ onNotify }: { onNotify: Notify }) {
           </button>
         </div>
         <h2 className="call-card__title">{title}</h2>
+        {api.call.tracks?.map((track) => <RemoteTrack key={track.id} track={track} />)}
         <p className="call-card__kind">{call.kind === "group" ? s.calls.kindGroup : s.calls.kindOneToOne}</p>
         <p className="call-card__state" role="status" aria-live="polite">
           {s.calls.state[call.state]}

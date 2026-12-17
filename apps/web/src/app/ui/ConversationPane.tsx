@@ -83,7 +83,7 @@ export function ConversationPane({ onNotify, onBack }: ConversationPaneProps) {
     const invoke = async () => {
       try {
         await api.startCall(chat.id, mode);
-        onNotify(callsEnabled ? s.toasts.callStarted : s.toasts.callAttempt);
+        if (!callsEnabled) onNotify(s.toasts.callAttempt);
       } catch (error) {
         const message = error instanceof LuxoraApiError ? error.message : s.toasts.callError;
         onNotify(`${s.toasts.callAttempt} ${message}`, "error");
