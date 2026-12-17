@@ -598,6 +598,9 @@ export class UploadService {
     const normalizedDeclared = declared.split(";", 1)[0]?.trim().toLowerCase() ?? "";
     const detected = await fileTypeFromBuffer(prefix);
     let effective = detected?.mime.toLowerCase();
+    // AVAudioRecorder writes the M4A brand of MPEG-4 audio. Normalize only
+    // the detected container, never infer an audio type from a filename.
+    if (effective === "audio/x-m4a" && detected?.ext === "m4a") effective = "audio/mp4";
     if (effective === undefined && normalizedDeclared === "text/plain") {
       if (!validUtf8Text) throw badRequest("text/plain upload is not valid UTF-8 text");
       effective = "text/plain";

@@ -529,6 +529,47 @@ describe("resumable media uploads", () => {
     expect(app.luxora.store.findAttachmentRecord(attachmentId)).toBeNull();
   });
 
+  it.each([
+    ["voice.m4a", "voice", "audio/mp4", 200],
+    ["circle.mov", "video_message", "video/quicktime", 200],
+    ["circle.mov", "voice", "audio/mp4", 400],
+    ["voice.m4a", "video_message", "video/mp4", 400]
+  ] as const)("validates %s as %s through completion", async (fileName, kind, mimeType, status) => {
+    const root = await mkdtemp(join(tmpdir(), "luxora-recording-"));
+    temporaryRoots.push(root);
+    app = await buildApp({
+      config: testConfig({
+        dataEncryptionKeys: { test: Buffer.alloc(32, 43).toString("base64url") },
+        activeDataEncryptionKeyId: "test",
+        storageLocalPath: join(root, "blobs"), uploadStagingPath: join(root, "uploads")
+      }),
+      logger: false
+    });
+    const alice = await register("recording_alice");
+    const bytes = await readFile(new URL(`../test-fixtures/${fileName}`, import.meta.url));
+    const { response } = await createUpload(alice, bytes, {
+      kind, fileName, mimeType, metadata: { durationMs: 1000 }
+    });
+    expect(response.statusCode, response.body).toBe(201);
+    const id = response.json().upload.id;
+    expect((await putChunk(alice, id, bytes)).statusCode).toBe(200);
+    const headers = { authorization: `Bearer ${alice.accessToken}` };
+    const completed = await app.inject({ method: "POST", url: `/v1/uploads/${id}/complete`, headers });
+    expect(completed.statusCode, completed.body).toBe(status);
+    if (status !== 200) return;
+    const attachment = completed.json().upload.attachment;
+    expect(attachment).toMatchObject({ kind, mimeType, metadataTrust: "client_declared" });
+    const downloaded = await app.inject({ method: "GET", url: attachment.downloadPath, headers });
+    expect(downloaded.statusCode).toBe(200);
+    expect(downloaded.rawPayload.equals(bytes)).toBe(true);
+    const outsider = await register("recording_outsider");
+    const denied = await app.inject({
+      method: "GET", url: attachment.downloadPath,
+      headers: { authorization: `Bearer ${outsider.accessToken}` }
+    });
+    expect(denied.statusCode).toBe(404);
+  });
+
   it("bounds voice-note duration and waveform shape without touching the transport", async () => {
     const key = Buffer.alloc(32, 43).toString("base64url");
     const storageRoot = await mkdtemp(join(tmpdir(), "luxora-voice-test-"));
