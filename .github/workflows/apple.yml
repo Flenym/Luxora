@@ -91,7 +91,9 @@ jobs:
     # server is required, so the job stays deterministic; the opt-in live-device
     # suites (LUXORA_LIVE_*) are not selected here.
     runs-on: ${{ inputs.intel && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 25
+    # Intel needed 16 minutes for simulator boot and package resolution alone
+    # in run 50053448739. Preserve the individual XCTest timeouts below.
+    timeout-minutes: ${{ inputs.intel && 50 || 25 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
