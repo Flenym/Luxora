@@ -73,7 +73,7 @@ jq --exit-status '
 jq --exit-status '
   .services.sfu as $sfu
   | .services.turn as $turn
-  | ($sfu.image == "livekit/livekit-server:v1.13.5@sha256:3497163e15c48fef6e7830c78716f9e9d5edc28abf7aa90b61c86e93bbc306b1")
+  | ($sfu.image == "livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c")
     and ($turn.image == "luxora-turn:local")
     and ($turn.build.dockerfile == "tools/coturn/Dockerfile")
     and ($turn.build | has("context"))

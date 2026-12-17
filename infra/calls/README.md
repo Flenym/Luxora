@@ -10,7 +10,7 @@ No surface may describe calls as working because these containers start.
 
 The pinned components are:
 
-- LiveKit Server `v1.13.5` as the SFU and WebRTC signaling/media transport;
+- LiveKit Server `v1.14.1` as the SFU and WebRTC signaling/media transport;
 - a local TURN relay image built from `tools/coturn/Dockerfile` (pinned Alpine
   3.24.3 base + distribution coturn) using time-limited REST credentials. The
   published `coturn/coturn:*-alpine3.24` tags still bundle
