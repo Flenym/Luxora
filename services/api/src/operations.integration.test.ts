@@ -26,6 +26,23 @@ describe("operations endpoints", () => {
     });
   });
 
+  it("serves the OpenAPI UI with its local styles, scripts and content policy", async () => {
+    app = await buildApp({ config: testConfig(), logger: false });
+    const docs = await app.inject({ method: "GET", url: "/docs/" });
+    expect(docs.statusCode).toBe(200);
+    expect(docs.headers["content-security-policy"]).toContain("default-src 'self'");
+    for (const [file, type] of [
+      ["swagger-ui.css", /text\/css/u],
+      ["swagger-ui-bundle.js", /javascript/u]
+    ] as const) {
+      expect(docs.body).toContain(`./static/${file}`);
+      const response = await app.inject({ method: "GET", url: `/docs/static/${file}` });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers["content-type"]).toMatch(type);
+      expect(response.rawPayload.length).toBeGreaterThan(0);
+    }
+  });
+
   it("maps malformed and oversized request bodies to controlled client errors", async () => {
     app = await buildApp({ config: testConfig(), logger: false });
     const malformed = await app.inject({
