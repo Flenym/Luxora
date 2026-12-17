@@ -9,3 +9,4 @@ An ADR records the evidence available now and keeps unproven production claims
 explicitly open.
 
 - [ADR-0001 — Strict single-use refresh rotation under races](0001-strict-refresh-rotation-races.md)
+- [ADR-0003 — iPhone access to the isolated preview (proposed)](0003-iphone-preview-access.md)

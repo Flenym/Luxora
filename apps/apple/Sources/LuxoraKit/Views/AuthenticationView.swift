@@ -52,7 +52,13 @@ struct AuthenticationView: View {
 
     var body: some View {
         #if os(iOS)
-        phoneAuthentication
+        if case let .available(server) = session.capabilityState,
+           server.features.passwordAuthentication, !server.features.phoneAuthentication,
+           !PhoneAuthenticationPreviewConfiguration.current.isEnabled {
+            passwordAuthentication
+        } else {
+            phoneAuthentication
+        }
         #else
         passwordAuthentication
         #endif
