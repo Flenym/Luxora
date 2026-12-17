@@ -179,7 +179,7 @@ describe("search pagination convergence", () => {
     expect(retried.json()).toEqual({ items: [], nextCursor: null });
   });
 
-  it("pages file search over owned uploads", async () => {
+  it("rechecks message and shared-file visibility on cursor reuse without hiding owned uploads", async () => {
     await boot();
     const alice = await register("searchfiles_alice");
     const headers = auth(alice);
@@ -226,5 +226,46 @@ describe("search pagination convergence", () => {
     const collected = await collectIds("/v1/search/files?q=pageprobe&limit=1", headers);
     expect(collected.pages).toEqual([1, 1, 1]);
     expect([...collected.ids].sort()).toEqual([...attachmentIds].sort());
+
+    const reader = await register("searchfiles_reader");
+    const outsider = await register("searchfiles_outsider");
+    await establishAcceptedRelationship(app!, alice, reader);
+    const chat = await app!.inject({
+      method: "POST", url: "/v1/chats", headers,
+      payload: { kind: "group", title: "Shared photos", memberIds: [reader.id] }
+    });
+    expect(chat.statusCode).toBe(201);
+    const chatId = chat.json().chat.id as string;
+    for (const id of attachmentIds) {
+      const sent = await app!.inject({
+        method: "POST", url: `/v1/chats/${chatId}/messages`, headers,
+        payload: { body: "pageprobe private caption", clientNonce: randomUUID(), attachmentIds: [id] }
+      });
+      expect(sent.statusCode, sent.body).toBe(201);
+    }
+
+    const continuations: string[] = [];
+    for (const path of ["files", "messages", `messages?chatId=${chatId}`]) {
+      const url = `/v1/search/${path}${path.includes("?") ? "&" : "?"}q=pageprobe&limit=1`;
+      const page = await app!.inject({ method: "GET", url, headers: auth(reader) });
+      expect(page.statusCode).toBe(200);
+      expect(page.json().nextCursor).toEqual(expect.any(String));
+      const next = `${url}&cursor=${encodeURIComponent(page.json().nextCursor)}`;
+      const visible = await app!.inject({ method: "GET", url: next, headers: auth(reader) });
+      expect(visible.json().items).toHaveLength(1);
+      continuations.push(next);
+    }
+    const member = app!.luxora.store.getChatMember(chatId, reader.id)!;
+    expect(app!.luxora.store.removeChatMember(
+      chatId, reader.id, member.revision, new Date().toISOString()
+    )).not.toBeNull();
+    for (const url of continuations) {
+      for (const person of [reader, outsider]) {
+        const hidden = await app!.inject({ method: "GET", url, headers: auth(person) });
+        expect(hidden.statusCode).toBe(200);
+        expect(hidden.json()).toEqual({ items: [], nextCursor: null });
+      }
+    }
+    expect(await collectIds("/v1/search/files?q=pageprobe&limit=1", headers)).toEqual(collected);
   }, 60_000);
 });
