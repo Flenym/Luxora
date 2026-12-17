@@ -498,10 +498,12 @@
 ## Server Phase 5 — search/push/realtime/jobs
 
 - [x] Permission-first current message/file blind-index search with membership filtering and key-backfill foundation.
+  - [x] Reuse global message, scoped message and shared-file cursors after group removal and from an unrelated account. Confirm empty projections and unchanged owner access.
 - [ ] Complete people/chat/public-space search, ranking, pagination abuse and inaccessible-snippet corpus.
   - [x] 2026-12-17 · Member titles and known-user display names support Cyrillic case-insensitive substring search. Cursor tests cover removed members, duplicate display names and a peer blocking the viewer between requests.
 - [ ] Local-only Private search contract and encrypted local-index semantics.
 - [ ] APNs/FCM/Web Push token lifecycle and opaque/minimized payloads.
+  - [x] APNs registration returns 401 on a concurrent session revocation and preserves the existing token owner (ADR-0004).
 - [x] APNs registration foundation: current-session upsert/rotate/transfer/revoke, encrypted token at rest, token-free projection, strict app topic/environment boundary, session-revoke cascade and synchronized global notification preferences with hidden previews by default. The full merged protocol/API regressions pass at 9 files/68 tests and 64 files/567 tests respectively. Fresh-volume, stopped real-data clone and live HTTP/hardening checks pass on migration 021 with rollback and sealed backup retained. Real APNs provider credentials/delivery/410 feedback and real-device delivery evidence remain open.
 - [ ] Synced notification, mute, presence and multi-device state.
 - [ ] Durable jobs/retry/dead-letter/idempotency and replay retention.
@@ -517,6 +519,8 @@
 - [ ] SFU roster/membership/quality adaptation and capacity model.
 - [ ] Screen-share source/indicator/pause/stop/crash cleanup.
 - [ ] Call race, network lab, abuse, accessibility and cost tests.
+  - [x] Local two-browser LiveKit audio/video playback, signed webhook state, mute controls, concurrent revision changes and hangup. See infra/calls/README.md.
+  - [ ] Verify iPhone-to-iPhone camera, microphone, route changes, hangup and reconnect over separate networks. Verify M4A and circle playback on hardware.
 - [ ] Audited media E2EE/key verification before protected-call claim.
 
 ## Server Phase 7 — key management/E2EE

@@ -3,6 +3,12 @@
 **Обновлено:** 2026-12-17 · PR #110 вошёл в main (be9eb30). Текущий базовый коммит 599c20d. Результаты CI и локальных проверок разделены в [PROGRESS.md](PROGRESS.md).
 **Владелец:** Flenym · **Релиз:** Beta-0.1 · **Режим:** AUTONOMOUS DEVELOPMENT MODE (не останавливаться, не спрашивать)
 
+## Проверки ветки codex/server-baseline-replay
+
+На iPhone добавлены видеозвонки с явным включением камеры, запись кружков и отправка вложений без подписи. На сервере проверены M4A и MOV, потеря доступа при продолжении поиска и отзыв сессии во время регистрации push-токена. Веб-клиент воспроизводит удалённые дорожки LiveKit. В [GitHub Actions](https://github.com/Flenym/Luxora/actions/runs/50050128656/job/154296990434) два браузера прошли обычные проверки и обменялись аудио и видео через SFU с тестовыми источниками.
+
+IPA без подписи предназначен для тестовой переподписи. Внешний HTTPS-адрес ответил 503. Проверки на физическом iPhone, маршрутизация ICE во внешней сети, доставка APNs, CallKit и независимая оценка безопасности остаются открытыми. Сборка не объявлена готовой к релизу.
+
 ## Текущая архитектура
 
 - **Backend:** Node 22 Fastify API (`services/api`), SQLite WAL + строгие миграции (последняя `043_device_link_step_up`), V2 realtime outbox, capability negotiation, 12-collection reconciliation snapshot. Шифрование at-rest для секретов; сервер технически может читать сообщения — **это не E2EE** (честно зафиксировано). CORS допускает все браузерные mutation-методы по exact-allowlist; `POST /v1/chats` для non-self Direct требует accepted, unblocked relationship; в PR #110 завершена **аддитивная cursor pagination** для ранее «полных» списков: sessions, chat members, topics, invite links, join requests, message edit history и call history (default 100/max 100, calls default/max 50; ответы `{items| calls, nextCursor}`). Документировано в `API.md`.

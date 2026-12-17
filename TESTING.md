@@ -1,5 +1,11 @@
 # Luxora Testing Strategy
 
+See [the calls harness](infra/calls/README.md) for the Docker and Chrome checks.
+Run `gh workflow run apple.yml --ref <branch>` and `gh workflow run apple-ipa.yml --ref <branch>`
+for Apple tests and the unsigned device archive. If macOS arm64 workers are
+unavailable, append `-f intel=true` for macOS 26 Intel. Confirm the run SHA,
+artifact checksum and iPhone platform before using a downloaded build.
+
 **Релиз:** Beta-0.1  
 **Владелец и разработчик:** Flenym  
 **Status:** foundational automated suites; production gate coverage not complete

@@ -744,6 +744,11 @@ carries optional `thumbnailPath`, and `ImageMetadata` carries optional strict
 `thumbnail{sha256,sizeBytes,width,height}`; orphan cleanup deletes thumbnails
 with the attachment. At upload-complete the server measures WAV duration for `audio`/`voice` with `audio/wav` and marks `server_verified`; other audio containers stay `client_declared`.
 
+An M4A detected as `audio/x-m4a` with extension `m4a` is compared as
+`audio/mp4` for iPhone voice uploads. A declared MIME type alone cannot
+override detection. MOV video circles use `video/quicktime`. Both go
+through the authenticated upload, completion and download checks.
+
 ### Account data export
 
 `POST /v1/data-exports` requests an on-demand export archive. It is

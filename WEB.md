@@ -83,12 +83,10 @@ Implemented and verified:
   then reconnect, bounded backoff with jitter, close-code handling
   (`4001` refresh-or-sign-out, `1008`/`1013` backoff), and `call.state.changed`
   driving call banners.
-- **Calls (signalling UI only):** incoming accept/decline banner and an
-  active-call overlay with hangup. The media adapter starts as "unavailable" and
-  honest Russian copy explains that the server advertises no calls media while
-  `GET /v1/capabilities` reports `features.calls:false`; it never claims
-  connected audio. A LiveKit adapter exists behind a dynamic import for a server
-  that advertises calls and issues a join grant.
+- **Calls:** accept/decline, LiveKit audio and video playback, manual playback
+  recovery when autoplay is blocked, microphone mute and hangup. Media requires
+  `features.calls:true` and an accepted call with a valid join grant. Hangup
+  stops local capture and retries once on a newer live server revision.
 - **Tokens:** access token memory-only, refresh token in `sessionStorage` only —
   never `localStorage`, never a URL, never in logs.
 - **CORS:** the API now preflights every browser mutation method and exposes the
@@ -123,14 +121,15 @@ Known gaps — do not imply these exist:
 
 - no server-synced drafts or folder-management UI (drafts are local
   `localStorage` per account; the folder filter is local);
-- no video or screen-share calls and no push ringing; the web client's calls use
+- no screen sharing or push ringing. The web client's calls use
   the cloud-preview server media plane (no E2EE) and mute works only when media is
   actually connected;
 - PWA shell caches only public shell/static assets — **no Web Push and no offline
   message cache**, and service-worker registration is production-HTTPS-only;
 - calls media is verified locally against the Docker media plane (18/18 browser
   checks: both peers connected, active via signed webhook, mute both ways,
-  hangup clears overlays) but there is no CI media-stack job; without a configured
+  hangup clears overlays). The [two-browser media probe](infra/calls/README.md)
+  also runs in node.yml. Without a configured
   media plane `features.calls` stays `false` and the adapter stays unavailable;
 - presence is approximate and realtime-only;
 - no RTL/pseudo-localization run and no manual WCAG/assistive-technology audit for
