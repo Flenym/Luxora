@@ -114,9 +114,22 @@ final class CallsStoreTests: XCTestCase {
         let store = makeStore()
         store.apply(call(state: .ringing, creator: peer, myStatus: "ringing"))
         store.apply(call(state: .ended, creator: peer, myStatus: "left", revision: 3))
+        store.apply(call(state: .active, creator: peer, myStatus: "active", revision: 2))
+        store.apply(call(state: .ringing, creator: peer, myStatus: "ringing"))
 
         XCTAssertNil(store.incomingCall)
         XCTAssertNil(store.activeCall)
+    }
+
+    func testHangupConflictRequiresANewerLiveSnapshot() {
+        let initial = call(state: .connecting, creator: peer, myStatus: "accepted", revision: 2)
+        XCTAssertFalse(CallsStore.canRetryHangup(initial, latest: initial))
+        for state in [CallStateValue.ending, .ended] {
+            let latest = call(state: state, creator: peer, myStatus: "left", revision: 3)
+            XCTAssertFalse(CallsStore.canRetryHangup(initial, latest: latest))
+        }
+        let active = call(state: .active, creator: peer, myStatus: "active", revision: 3)
+        XCTAssertTrue(CallsStore.canRetryHangup(initial, latest: active))
     }
 
     func testMediaJoinsOnlyWhenConnectingOrActive() {

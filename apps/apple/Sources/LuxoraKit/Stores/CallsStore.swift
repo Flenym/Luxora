@@ -185,7 +185,8 @@ final class CallsStore {
     /// to `connecting`/`active`. Only one media session exists at a time, and
     /// it is torn down when the call ends.
     private func syncMedia() async {
-        guard let call = presentedCall, let sources = Self.sources(for: call, accountID: accountID) else {
+        guard mediaEnabled, let call = presentedCall, call.callId != locallyStopped,
+              let sources = Self.sources(for: call, accountID: accountID) else {
             await tearDownMedia()
             return
         }
@@ -461,17 +462,45 @@ final class CallsStore {
         }
     }
 
+    @ObservationIgnored private var locallyStopped: UUID?
+    @ObservationIgnored private var hangingUp = false
+    @ObservationIgnored private var endedCalls: [UUID] = []
+
     func hangUp() async {
-        guard let call = activeCall else { return }
-        await transition(call) { token in
-            try await self.api.hangupCall(callID: call.callId, expectedRevision: call.revision, token: token)
+        guard let call = activeCall, !hangingUp else { return }
+        hangingUp = true
+        defer { hangingUp = false }
+        // A failed request or a late webhook must never restart local capture.
+        locallyStopped = call.callId
+        let session = clearMedia()
+        Task { await session?.stop() }
+        await transition(call) { [api] token in
+            do {
+                return try await api.hangupCall(callID: call.callId, expectedRevision: call.revision, token: token)
+            } catch LuxoraAPIError.server(status: 409, code: _, message: _) {
+                let latest = try await api.getCall(callID: call.callId, token: token)
+                guard latest.callId == call.callId else { throw LuxoraAPIError.invalidResponse }
+                if latest.state == .ended || latest.state == .ending { return latest }
+                guard Self.canRetryHangup(call, latest: latest) else { throw LuxoraAPIError.invalidResponse }
+                return try await api.hangupCall(callID: call.callId, expectedRevision: latest.revision, token: token)
+            }
         }
+    }
+
+    nonisolated static func canRetryHangup(_ call: APICall, latest: APICall) -> Bool {
+        call.callId == latest.callId && call.epoch == latest.epoch &&
+            latest.revision > call.revision && latest.state != .ended && latest.state != .ending
     }
 
     /// Applies a server call state. A call the current user is being rung for
     /// (not the creator, still `invited`/`ringing`) becomes the incoming call.
     func apply(_ call: APICall) {
+        guard !endedCalls.contains(call.callId) else { return }
         if let current = activeCall, current.callId == call.callId, current.revision > call.revision { return }
+        if call.state == .ended {
+            endedCalls.append(call.callId)
+            if endedCalls.count > 128 { endedCalls.removeFirst() }
+        }
         let mine = call.participants.first { $0.memberId == accountID }
         let isLive = Self.liveStates.contains(call.state)
         // Was this call already visible as live in this store? Captured before
